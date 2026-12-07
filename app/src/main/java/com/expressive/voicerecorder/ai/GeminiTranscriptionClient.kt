@@ -346,8 +346,6 @@ class GeminiTranscriptionClient(
                 lowerId == "gemini-2.5-pro" -> "◆ Максимум качества" to true
                 lowerId == "gemini-2.0-flash" -> "✓ Стабильный резерв" to true
                 lowerId.startsWith("gemma") -> "Текст · речь с телефона" to false
-                lowerId.contains("flash-latest") || Regex("""gemini-[3-9]""").containsMatchIn(lowerId) ->
-                    "Preview · лимит 20/день" to false
                 else -> null to false
             }
         }
