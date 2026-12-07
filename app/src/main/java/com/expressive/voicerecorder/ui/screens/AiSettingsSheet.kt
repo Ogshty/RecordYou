@@ -20,14 +20,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PhoneAndroid
-import androidx.compose.material.icons.filled.Science
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +63,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.expressive.voicerecorder.AiDiagnosticsState
 import com.expressive.voicerecorder.ai.GeminiNanoAvailability
@@ -65,6 +71,12 @@ import com.expressive.voicerecorder.model.AiProviderType
 import com.expressive.voicerecorder.model.AiSettings
 import com.expressive.voicerecorder.model.EditorialStyle
 import com.expressive.voicerecorder.model.LocalAsrBackend
+
+private enum class SettingsTab(val label: String) {
+    CLOUD("Облако"),
+    OFFLINE("Офлайн"),
+    CUSTOM("Свой сервер")
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -80,9 +92,15 @@ fun AiSettingsSheet(
 ) {
     var draft by remember(currentSettings) { mutableStateOf(currentSettings) }
     var showKey by remember { mutableStateOf(false) }
-    var modelSearch by remember { mutableStateOf("") }
+    var showAdvanced by remember { mutableStateOf(false) }
+    var showModelPickerDialog by remember { mutableStateOf(false) }
 
-    // Auto-fetch live models once user enters a Gemini API key (AIza... or AQ....)
+    val activeTab = when (draft.provider) {
+        AiProviderType.GEMINI -> SettingsTab.CLOUD
+        AiProviderType.ON_DEVICE -> SettingsTab.OFFLINE
+        AiProviderType.LOCAL_SERVER, AiProviderType.OPENAI, AiProviderType.DEMO -> SettingsTab.CUSTOM
+    }
+
     LaunchedEffect(draft.provider, draft.apiKey) {
         val trimmedKey = draft.apiKey.trim()
         if (draft.provider == AiProviderType.GEMINI &&
@@ -99,85 +117,72 @@ fun AiSettingsSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
     ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-            Text(
-                text = "Движок ИИ и расшифровка",
-                style = MaterialTheme.typography.headlineMedium
-            )
-
-            Text(
-                text = "Выберите, где обрабатывать голос: через облачный Gemini, автономно на смартфоне или через локальные модели на ПК.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            // Provider selection cards
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ProviderOptionCard(
-                    selected = draft.provider == AiProviderType.GEMINI,
-                    icon = Icons.Filled.AutoAwesome,
-                    title = "Google Gemini (Cloud)",
-                    subtitle = "Прямое распознавание аудио + умная редактура, спикеры, резюме и задачи",
-                    onClick = {
-                        draft = draft.copy(provider = AiProviderType.GEMINI)
-                        onClearStatus()
-                    }
-                )
-                ProviderOptionCard(
-                    selected = draft.provider == AiProviderType.ON_DEVICE,
-                    icon = Icons.Filled.PhoneAndroid,
-                    title = "Локально на телефоне (Офлайн)",
-                    subtitle = "Системный SpeechRecognizer + Gemini Nano (AICore) / локальный редактор",
-                    onClick = {
-                        draft = draft.copy(provider = AiProviderType.ON_DEVICE)
-                        onClearStatus()
-                    }
-                )
-                ProviderOptionCard(
-                    selected = draft.provider == AiProviderType.LOCAL_SERVER,
-                    icon = Icons.Filled.Computer,
-                    title = "Локальные модели на ПК / сервере",
-                    subtitle = "Faster-Whisper или Whisper.cpp + Ollama (Qwen, Gemma, Llama) по Wi-Fi",
-                    onClick = {
-                        draft = draft.copy(provider = AiProviderType.LOCAL_SERVER)
-                        onClearStatus()
-                    }
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ProviderCompactCard(
-                        selected = draft.provider == AiProviderType.OPENAI,
-                        icon = Icons.Filled.Cloud,
-                        title = "OpenAI",
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            draft = draft.copy(provider = AiProviderType.OPENAI)
-                            onClearStatus()
-                        }
+                Column {
+                    Text(
+                        text = "Настройки ИИ",
+                        style = MaterialTheme.typography.headlineMedium
                     )
-                    ProviderCompactCard(
-                        selected = draft.provider == AiProviderType.DEMO,
-                        icon = Icons.Filled.Science,
-                        title = "Демо-режим",
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            draft = draft.copy(provider = AiProviderType.DEMO)
-                            onClearStatus()
-                        }
+                    Text(
+                        text = "Выберите способ расшифровки",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (draft.provider == AiProviderType.DEMO) {
+                    FilterChip(
+                        selected = true,
+                        onClick = { draft = draft.copy(provider = AiProviderType.GEMINI) },
+                        label = { Text("Демо вкл.") }
                     )
                 }
             }
 
-            // Provider-specific detailed settings
+            // 1. Clean 3-tab selector (Облако / Офлайн / Свой сервер)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                ButtonGroup(overflowIndicator = {}) {
+                    SettingsTab.entries.forEach { tab ->
+                        toggleableItem(
+                            checked = activeTab == tab,
+                            onCheckedChange = {
+                                onClearStatus()
+                                draft = when (tab) {
+                                    SettingsTab.CLOUD -> draft.copy(provider = AiProviderType.GEMINI)
+                                    SettingsTab.OFFLINE -> draft.copy(provider = AiProviderType.ON_DEVICE)
+                                    SettingsTab.CUSTOM -> {
+                                        if (draft.provider in setOf(
+                                                AiProviderType.LOCAL_SERVER,
+                                                AiProviderType.OPENAI,
+                                                AiProviderType.DEMO
+                                            )
+                                        ) draft else draft.copy(provider = AiProviderType.LOCAL_SERVER)
+                                    }
+                                }
+                            },
+                            label = tab.label
+                        )
+                    }
+                }
+            }
+
+            // 2. Concise card for the chosen mode
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow
@@ -188,19 +193,21 @@ fun AiSettingsSheet(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    when (draft.provider) {
-                        AiProviderType.GEMINI -> {
-                            Text(
-                                text = "Настройки Google Gemini",
-                                style = MaterialTheme.typography.titleMedium
+                    when (activeTab) {
+                        SettingsTab.CLOUD -> {
+                            SectionTitle(
+                                icon = Icons.Filled.AutoAwesome,
+                                title = "Google Gemini",
+                                subtitle = "Точная расшифровка речи, спикеры, пунктуация и задачи"
                             )
+
                             OutlinedTextField(
                                 value = draft.apiKey,
                                 onValueChange = { draft = draft.copy(apiKey = it) },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
-                                label = { Text("Gemini API Key (AI Studio)") },
-                                placeholder = { Text("AIza...") },
+                                label = { Text("API-ключ Gemini") },
+                                placeholder = { Text("Вставьте ключ из Google AI Studio") },
                                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
                                     IconButton(onClick = { showKey = !showKey }) {
@@ -213,149 +220,84 @@ fun AiSettingsSheet(
                                 shape = RoundedCornerShape(18.dp)
                             )
 
-                            OutlinedButton(
-                                onClick = { onTestGemini(draft) },
-                                enabled = !diagnostics.isChecking,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                if (diagnostics.isChecking) {
-                                    LoadingIndicator(modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                }
-                                Text(
-                                    if (diagnostics.geminiModels.isEmpty()) {
-                                        "Проверить ключ и загрузить модели"
-                                    } else {
-                                        "Обновить список моделей (${diagnostics.geminiModels.size})"
-                                    }
-                                )
-                            }
-
-                            if (diagnostics.geminiModels.isNotEmpty()) {
-                                Text(
-                                    text = "Доступные модели по вашему ключу:",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-
-                                if (diagnostics.geminiModels.size > 6) {
-                                    OutlinedTextField(
-                                        value = modelSearch,
-                                        onValueChange = { modelSearch = it },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true,
-                                        label = { Text("Фильтр моделей (например 3, 2.5, pro)") },
-                                        shape = RoundedCornerShape(16.dp)
-                                    )
-                                }
-
-                                val filteredModels = remember(diagnostics.geminiModels, modelSearch) {
-                                    val q = modelSearch.trim().lowercase()
-                                    if (q.isEmpty()) {
-                                        diagnostics.geminiModels
-                                    } else {
-                                        diagnostics.geminiModels.filter {
-                                            it.id.lowercase().contains(q) ||
-                                                it.displayName.lowercase().contains(q)
+                            // Compact clickable row for model selection (opens clean modal dialog)
+                            val matchedModel = diagnostics.geminiModels.find { it.id == draft.geminiModel }
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable {
+                                        if (diagnostics.geminiModels.isEmpty() && draft.apiKey.trim().length >= 24) {
+                                            onTestGemini(draft)
                                         }
-                                    }
-                                }
-
-                                Column(
+                                        showModelPickerDialog = true
+                                    },
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 230.dp)
-                                        .verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    filteredModels.forEach { modelInfo ->
-                                        val isSelected = draft.geminiModel == modelInfo.id
-                                        Surface(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(16.dp))
-                                                .clickable { draft = draft.copy(geminiModel = modelInfo.id) },
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = if (isSelected) {
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Модель",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = matchedModel?.displayName ?: draft.geminiModel,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (matchedModel != null) {
+                                            Text(
+                                                text = matchedModel.id,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    if (diagnostics.isChecking) {
+                                        LoadingIndicator(modifier = Modifier.size(22.dp))
+                                    } else {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (diagnostics.geminiModels.isNotEmpty()) {
+                                                Text(
+                                                    text = "${diagnostics.geminiModels.size}",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
                                             }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = modelInfo.displayName,
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                        color = if (isSelected) {
-                                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurface
-                                                        }
-                                                    )
-                                                    Text(
-                                                        text = modelInfo.id,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = if (isSelected) {
-                                                            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                        }
-                                                    )
-                                                }
-                                                if (isSelected) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.CheckCircle,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
+                                            Icon(
+                                                imageVector = Icons.Filled.ChevronRight,
+                                                contentDescription = "Выбрать модель",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
                                     }
                                 }
-                            } else {
-                                Text(
-                                    text = "После ввода ключа автоматически подгрузится полный актуальный список моделей (включая новейшие версии Gemini).",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
-
-                            OutlinedTextField(
-                                value = draft.geminiModel,
-                                onValueChange = { draft = draft.copy(geminiModel = it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("Выбранная модель Gemini (ID)") },
-                                shape = RoundedCornerShape(18.dp)
-                            )
                         }
 
-                        AiProviderType.ON_DEVICE -> {
-                            Text(
-                                text = "Автономная работа на смартфоне",
-                                style = MaterialTheme.typography.titleMedium
+                        SettingsTab.OFFLINE -> {
+                            SectionTitle(
+                                icon = Icons.Filled.PhoneAndroid,
+                                title = "Автономно на телефоне",
+                                subtitle = "Работает без интернета и платных ключей"
                             )
+
                             StatusRow(
-                                label = "Офлайн-речь Android",
-                                value = if (diagnostics.onDeviceSpeechAvailable) {
-                                    "Доступна на устройстве"
-                                } else {
-                                    "Нужен языковой пакет (Настройки → Язык)"
-                                },
+                                label = "Распознавание речи",
+                                value = if (diagnostics.onDeviceSpeechAvailable) "Готово" else "Нет языкового пакета",
                                 isOk = diagnostics.onDeviceSpeechAvailable
                             )
                             StatusRow(
-                                label = "Gemini Nano (AICore)",
+                                label = "Gemini Nano (Pixel)",
                                 value = diagnostics.nanoAvailability.label,
                                 isOk = diagnostics.nanoAvailability == GeminiNanoAvailability.AVAILABLE
                             )
@@ -375,95 +317,23 @@ fun AiSettingsSheet(
                                         Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                                     }
                                     Spacer(Modifier.width(8.dp))
-                                    Text(diagnostics.nanoDownloadInfo ?: "Загрузить Gemini Nano")
+                                    Text(diagnostics.nanoDownloadInfo ?: "Скачать Gemini Nano")
                                 }
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Редактура через Gemini Nano", style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        "Если Gemini Nano недоступна, сработает встроенный локальный редактор",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = draft.useGeminiNanoOnDevice,
-                                    onCheckedChange = { draft = draft.copy(useGeminiNanoOnDevice = it) }
-                                )
-                            }
+                            SwitchRow(
+                                title = "Редактор Gemini Nano",
+                                subtitle = "Иначе применяется встроенный локальный корректор",
+                                checked = draft.useGeminiNanoOnDevice,
+                                onCheckedChange = { draft = draft.copy(useGeminiNanoOnDevice = it) }
+                            )
                         }
 
-                        AiProviderType.LOCAL_SERVER -> {
-                            Text(
-                                text = "Локальный Whisper + Ollama",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-
-                            Text(
-                                text = "Движок распознавания речи (ASR)",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            ButtonGroup(
-                                modifier = Modifier.fillMaxWidth(),
-                                overflowIndicator = {}
-                            ) {
-                                toggleableItem(
-                                    weight = 1f,
-                                    checked = draft.localAsrBackend == LocalAsrBackend.OPENAI_COMPATIBLE,
-                                    onCheckedChange = {
-                                        draft = draft.copy(localAsrBackend = LocalAsrBackend.OPENAI_COMPATIBLE)
-                                    },
-                                    label = "Faster-Whisper"
-                                )
-                                toggleableItem(
-                                    weight = 1f,
-                                    checked = draft.localAsrBackend == LocalAsrBackend.WHISPER_CPP,
-                                    onCheckedChange = {
-                                        draft = draft.copy(localAsrBackend = LocalAsrBackend.WHISPER_CPP)
-                                    },
-                                    label = "Whisper.cpp"
-                                )
-                            }
-
-                            OutlinedTextField(
-                                value = draft.localAsrUrl,
-                                onValueChange = { draft = draft.copy(localAsrUrl = it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("URL сервера Whisper") },
-                                placeholder = { Text("http://192.168.1.100:8000") },
-                                shape = RoundedCornerShape(18.dp)
-                            )
-
-                            if (draft.localAsrBackend == LocalAsrBackend.OPENAI_COMPATIBLE) {
-                                OutlinedTextField(
-                                    value = draft.localAsrModel,
-                                    onValueChange = { draft = draft.copy(localAsrModel = it) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    label = { Text("Модель Whisper") },
-                                    placeholder = { Text("Systran/faster-whisper-medium") },
-                                    shape = RoundedCornerShape(18.dp)
-                                )
-                            }
-
-                            HorizontalDivider()
-
-                            OutlinedTextField(
-                                value = draft.localLlmUrl,
-                                onValueChange = { draft = draft.copy(localLlmUrl = it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("URL Ollama для редактуры (пусто = локальный редактор)") },
-                                placeholder = { Text("http://192.168.1.100:11434") },
-                                shape = RoundedCornerShape(18.dp)
+                        SettingsTab.CUSTOM -> {
+                            SectionTitle(
+                                icon = Icons.Filled.Computer,
+                                title = "Свой сервер или API",
+                                subtitle = "Локальный ПК по Wi-Fi (Whisper + Ollama), OpenAI или Демо"
                             )
 
                             Row(
@@ -472,94 +342,134 @@ fun AiSettingsSheet(
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                listOf("qwen2.5:7b", "gemma3:4b", "llama3.2").forEach { model ->
-                                    FilterChip(
-                                        selected = draft.localLlmModel == model,
-                                        onClick = { draft = draft.copy(localLlmModel = model) },
-                                        label = { Text(model) }
+                                FilterChip(
+                                    selected = draft.provider == AiProviderType.LOCAL_SERVER,
+                                    onClick = {
+                                        draft = draft.copy(provider = AiProviderType.LOCAL_SERVER)
+                                        onClearStatus()
+                                    },
+                                    label = { Text("ПК (Whisper + Ollama)") }
+                                )
+                                FilterChip(
+                                    selected = draft.provider == AiProviderType.OPENAI,
+                                    onClick = {
+                                        draft = draft.copy(provider = AiProviderType.OPENAI)
+                                        onClearStatus()
+                                    },
+                                    label = { Text("OpenAI API") }
+                                )
+                                FilterChip(
+                                    selected = draft.provider == AiProviderType.DEMO,
+                                    onClick = {
+                                        draft = draft.copy(provider = AiProviderType.DEMO)
+                                        onClearStatus()
+                                    },
+                                    label = { Text("Демо") }
+                                )
+                            }
+
+                            when (draft.provider) {
+                                AiProviderType.LOCAL_SERVER -> {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(
+                                            selected = draft.localAsrBackend == LocalAsrBackend.OPENAI_COMPATIBLE,
+                                            onClick = { draft = draft.copy(localAsrBackend = LocalAsrBackend.OPENAI_COMPATIBLE) },
+                                            label = { Text("Faster-Whisper") }
+                                        )
+                                        FilterChip(
+                                            selected = draft.localAsrBackend == LocalAsrBackend.WHISPER_CPP,
+                                            onClick = { draft = draft.copy(localAsrBackend = LocalAsrBackend.WHISPER_CPP) },
+                                            label = { Text("Whisper.cpp") }
+                                        )
+                                    }
+                                    OutlinedTextField(
+                                        value = draft.localAsrUrl,
+                                        onValueChange = { draft = draft.copy(localAsrUrl = it) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        label = { Text("Адрес Whisper") },
+                                        placeholder = { Text("http://192.168.1.100:8000") },
+                                        shape = RoundedCornerShape(18.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = draft.localLlmUrl,
+                                        onValueChange = { draft = draft.copy(localLlmUrl = it) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        label = { Text("Адрес Ollama (необязательно)") },
+                                        placeholder = { Text("http://192.168.1.100:11434") },
+                                        shape = RoundedCornerShape(18.dp)
+                                    )
+                                    if (draft.localLlmUrl.isNotBlank()) {
+                                        OutlinedTextField(
+                                            value = draft.localLlmModel,
+                                            onValueChange = { draft = draft.copy(localLlmModel = it) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            singleLine = true,
+                                            label = { Text("Модель Ollama") },
+                                            shape = RoundedCornerShape(18.dp)
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onTestLocalServer(draft) },
+                                        enabled = !diagnostics.isChecking,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        Text(if (diagnostics.isChecking) "Проверка..." else "Проверить сервер")
+                                    }
+                                }
+
+                                AiProviderType.OPENAI -> {
+                                    OutlinedTextField(
+                                        value = draft.apiKey,
+                                        onValueChange = { draft = draft.copy(apiKey = it) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        label = { Text("OpenAI API Key") },
+                                        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                                        trailingIcon = {
+                                            IconButton(onClick = { showKey = !showKey }) {
+                                                Icon(
+                                                    imageVector = if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                                    contentDescription = "Показать ключ"
+                                                )
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(18.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = draft.openAiModel,
+                                        onValueChange = { draft = draft.copy(openAiModel = it) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        label = { Text("Модель-редактор") },
+                                        shape = RoundedCornerShape(18.dp)
+                                    )
+                                    OutlinedTextField(
+                                        value = draft.openAiBaseUrl,
+                                        onValueChange = { draft = draft.copy(openAiBaseUrl = it) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        label = { Text("Base URL") },
+                                        shape = RoundedCornerShape(18.dp)
+                                    )
+                                }
+
+                                else -> {
+                                    Text(
+                                        text = "Демо-режим создаёт тестовую расшифровку и конспект без сети и API-ключей.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
-
-                            OutlinedTextField(
-                                value = draft.localLlmModel,
-                                onValueChange = { draft = draft.copy(localLlmModel = it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("Модель Ollama") },
-                                shape = RoundedCornerShape(18.dp)
-                            )
-
-                            OutlinedButton(
-                                onClick = { onTestLocalServer(draft) },
-                                enabled = !diagnostics.isChecking,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                if (diagnostics.isChecking) {
-                                    LoadingIndicator(modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                }
-                                Text("Проверить связь с сервером")
-                            }
-                        }
-
-                        AiProviderType.OPENAI -> {
-                            Text(
-                                text = "OpenAI / Совместимый API",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            OutlinedTextField(
-                                value = draft.apiKey,
-                                onValueChange = { draft = draft.copy(apiKey = it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("API Key") },
-                                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                                trailingIcon = {
-                                    IconButton(onClick = { showKey = !showKey }) {
-                                        Icon(
-                                            imageVector = if (showKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                            contentDescription = "Показать ключ"
-                                        )
-                                    }
-                                },
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                            OutlinedTextField(
-                                value = draft.openAiModel,
-                                onValueChange = { draft = draft.copy(openAiModel = it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("LLM-редактор (поверх Whisper)") },
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                            OutlinedTextField(
-                                value = draft.openAiBaseUrl,
-                                onValueChange = { draft = draft.copy(openAiBaseUrl = it) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                label = { Text("Base URL") },
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                        }
-
-                        AiProviderType.DEMO -> {
-                            Text(
-                                text = "Демо-режим",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "Моделирует расшифровку по таймкодам вашей записи, разделение спикеров и конспект без интернета и API-ключей.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
 
                     AnimatedVisibility(visible = !diagnostics.statusMessage.isNullOrBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = if (diagnostics.isSuccess) {
                                 MaterialTheme.colorScheme.tertiaryContainer
                             } else {
@@ -569,7 +479,7 @@ fun AiSettingsSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -598,80 +508,131 @@ fun AiSettingsSheet(
                 }
             }
 
-            // Common transcription & editorial controls
-            Text(
-                text = "Стиль грамотной редактуры",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
+            // 3. Essential transcription settings only
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
-                ButtonGroup(overflowIndicator = {}) {
-                    listOf(
-                        EditorialStyle.CLEAN to "Грамотно",
-                        EditorialStyle.BUSINESS to "Деловой",
-                        EditorialStyle.FAITHFUL to "Бережно"
-                    ).forEach { (style, label) ->
-                        toggleableItem(
-                            checked = draft.editorialStyle == style,
-                            onCheckedChange = { draft = draft.copy(editorialStyle = style) },
-                            label = label
-                        )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Язык и автоматизация",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        ButtonGroup(overflowIndicator = {}) {
+                            listOf("auto" to "Авто", "ru" to "Русский", "en" to "English").forEach { (code, label) ->
+                                toggleableItem(
+                                    checked = draft.language == code,
+                                    onCheckedChange = { draft = draft.copy(language = code) },
+                                    label = label
+                                )
+                            }
+                        }
                     }
-                }
-            }
-            Text(
-                text = draft.editorialStyle.description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Text(
-                text = "Язык речи",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-            ) {
-                ButtonGroup(overflowIndicator = {}) {
-                    listOf("ru" to "Русский", "en" to "English", "auto" to "Авто").forEach { (code, label) ->
-                        toggleableItem(
-                            checked = draft.language == code,
-                            onCheckedChange = { draft = draft.copy(language = code) },
-                            label = label
-                        )
-                    }
+                    SwitchRow(
+                        title = "Расшифровывать сразу после записи",
+                        subtitle = "Автоматически запускать ИИ по кнопке «Готово»",
+                        checked = draft.autoTranscribeAfterRecord,
+                        onCheckedChange = { draft = draft.copy(autoTranscribeAfterRecord = it) }
+                    )
                 }
             }
 
-            SwitchPreferenceRow(
-                title = "Убирать слова-паразиты",
-                subtitle = "Очищает «э-э», «ну», «как бы», «типа» и фальстарты",
-                checked = draft.removeFillers,
-                onCheckedChange = { draft = draft.copy(removeFillers = it) }
-            )
+            // 4. Progressive Disclosure: Advanced editorial & speaker options
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable { showAdvanced = !showAdvanced },
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text("Тонкая настройка редактуры", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = draft.editorialStyle.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = if (showAdvanced) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = null
+                        )
+                    }
 
-            SwitchPreferenceRow(
-                title = "Разделять по спикерам",
-                subtitle = "Определяет реплики участников диалога",
-                checked = draft.diarizeSpeakers,
-                onCheckedChange = { draft = draft.copy(diarizeSpeakers = it) }
-            )
-
-            SwitchPreferenceRow(
-                title = "Авто-расшифровка после записи",
-                subtitle = "Сразу запускает выбранный ИИ-движок при нажатии «Готово»",
-                checked = draft.autoTranscribeAfterRecord,
-                onCheckedChange = { draft = draft.copy(autoTranscribeAfterRecord = it) }
-            )
+                    AnimatedVisibility(visible = showAdvanced) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HorizontalDivider()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                            ) {
+                                ButtonGroup(overflowIndicator = {}) {
+                                    listOf(
+                                        EditorialStyle.CLEAN to "Грамотно",
+                                        EditorialStyle.BUSINESS to "Деловой",
+                                        EditorialStyle.FAITHFUL to "Бережно"
+                                    ).forEach { (style, label) ->
+                                        toggleableItem(
+                                            checked = draft.editorialStyle == style,
+                                            onCheckedChange = { draft = draft.copy(editorialStyle = style) },
+                                            label = label
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = draft.editorialStyle.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            SwitchRow(
+                                title = "Убирать слова-паразиты",
+                                subtitle = "Очищает «э-э», «ну», «как бы», «типа»",
+                                checked = draft.removeFillers,
+                                onCheckedChange = { draft = draft.copy(removeFillers = it) }
+                            )
+                            SwitchRow(
+                                title = "Разделять спикеров",
+                                subtitle = "Помечает участников диалога",
+                                checked = draft.diarizeSpeakers,
+                                onCheckedChange = { draft = draft.copy(diarizeSpeakers = it) }
+                            )
+                        }
+                    }
+                }
+            }
 
             Button(
                 onClick = { onSave(draft) },
@@ -680,109 +641,186 @@ fun AiSettingsSheet(
                     .height(52.dp),
                 shape = RoundedCornerShape(20.dp)
             ) {
-                Text("Сохранить настройки", style = MaterialTheme.typography.titleMedium)
+                Text("Сохранить", style = MaterialTheme.typography.titleMedium)
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (showModelPickerDialog) {
+        GeminiModelPickerDialog(
+            selectedModelId = draft.geminiModel,
+            models = diagnostics.geminiModels,
+            isLoading = diagnostics.isChecking,
+            onRefresh = { onTestGemini(draft) },
+            onSelect = { modelId ->
+                draft = draft.copy(geminiModel = modelId)
+                showModelPickerDialog = false
+            },
+            onDismiss = { showModelPickerDialog = false }
+        )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ProviderOptionCard(
-    selected: Boolean,
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
+private fun GeminiModelPickerDialog(
+    selectedModelId: String,
+    models: List<com.expressive.voicerecorder.ai.GeminiModelInfo>,
+    isLoading: Boolean,
+    onRefresh: () -> Unit,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
+    var search by remember { mutableStateOf("") }
+    var customId by remember(selectedModelId) { mutableStateOf(selectedModelId) }
+
+    val filtered = remember(models, search) {
+        val q = search.trim().lowercase()
+        if (q.isEmpty()) models else models.filter {
+            it.id.lowercase().contains(q) || it.displayName.lowercase().contains(q)
         }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Модель Gemini", style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = onRefresh, enabled = !isLoading) {
+                    if (isLoading) {
+                        LoadingIndicator(modifier = Modifier.size(20.dp))
+                    } else {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Обновить список")
+                    }
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (models.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Поиск (2.5, 3, flash, pro)") },
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        filtered.forEach { info ->
+                            val selected = info.id == selectedModelId
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onSelect(info.id) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = info.displayName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = info.id,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
+                    Text(
+                        text = if (isLoading) {
+                            "Загружаем доступные модели с ключа..."
+                        } else {
+                            "Нажмите значок обновления или введите ID модели вручную."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                OutlinedTextField(
+                    value = customId,
+                    onValueChange = { customId = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Или введите ID вручную") },
+                    shape = RoundedCornerShape(16.dp)
                 )
             }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val id = customId.trim()
+                if (id.isNotEmpty()) onSelect(id) else onDismiss()
+            }) { Text("Выбрать") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Закрыть") }
         }
-    }
+    )
 }
 
 @Composable
-private fun ProviderCompactCard(
-    selected: Boolean,
+private fun SectionTitle(
     icon: ImageVector,
     title: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    subtitle: String
 ) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        Column {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -813,7 +851,7 @@ private fun StatusRow(
 }
 
 @Composable
-private fun SwitchPreferenceRow(
+private fun SwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
