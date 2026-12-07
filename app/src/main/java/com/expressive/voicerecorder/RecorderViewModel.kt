@@ -460,7 +460,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         } else currentSettings
 
         val client: AiTranscriptionClient = when (effectiveSettings.provider) {
-            AiProviderType.GEMINI -> GeminiTranscriptionClient(effectiveSettings)
+            AiProviderType.GEMINI -> GeminiTranscriptionClient(effectiveSettings, getApplication())
             AiProviderType.DEEPSEEK -> DeepSeekTranscriptionClient(getApplication(), effectiveSettings)
             AiProviderType.ON_DEVICE -> OnDeviceTranscriptionClient(getApplication(), effectiveSettings, nanoRefiner)
             AiProviderType.LOCAL_SERVER -> LocalServerTranscriptionClient(effectiveSettings)

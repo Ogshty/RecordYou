@@ -125,6 +125,11 @@ class AiTranscriptionParserTest {
                   "name": "models/gemini-2.5-pro",
                   "displayName": "Gemini 2.5 Pro",
                   "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                  "name": "models/gemma-3-27b-it",
+                  "displayName": "Gemma 3 27B",
+                  "supportedGenerationMethods": ["generateContent"]
                 }
               ]
             }
@@ -134,10 +139,14 @@ class AiTranscriptionParserTest {
         val sorted = GeminiTranscriptionClient.sortGeminiModels(parsed)
 
         assertEquals(null, next)
-        assertEquals(3, sorted.size)
-        assertEquals("gemini-3-flash-preview", sorted[0].id)
-        assertEquals("gemini-2.5-pro", sorted[1].id)
-        assertEquals("gemini-2.0-flash", sorted[2].id)
+        assertEquals(4, sorted.size)
+        // Recommended models come first, followed by preview/text models
+        assertEquals("gemini-2.5-pro", sorted[0].id)
+        assertTrue(sorted[0].isRecommended)
+        assertEquals("gemini-2.0-flash", sorted[1].id)
+        assertEquals("gemini-3-flash-preview", sorted[2].id)
+        assertEquals("gemma-3-27b-it", sorted[3].id)
+        assertEquals("Текст · речь с телефона", sorted[3].badge)
     }
 
     @Test

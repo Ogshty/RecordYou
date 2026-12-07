@@ -323,12 +323,29 @@ fun AiSettingsSheet(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        if (matchedModel != null && matchedModel.displayName != matchedModel.id) {
-                                            Text(
-                                                text = matchedModel.id,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
+                                        if (matchedModel != null) {
+                                            val subtitleText = buildString {
+                                                if (matchedModel.displayName != matchedModel.id) {
+                                                    append(matchedModel.id)
+                                                }
+                                                matchedModel.badge?.let { b ->
+                                                    if (isNotEmpty()) append(" · ")
+                                                    append(b)
+                                                }
+                                            }
+                                            if (subtitleText.isNotEmpty()) {
+                                                Text(
+                                                    text = subtitleText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (matchedModel.isRecommended) {
+                                                        MaterialTheme.colorScheme.tertiary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                     if (diagnostics.isChecking) {
@@ -762,7 +779,9 @@ private fun CloudModelPickerDialog(
     val filtered = remember(models, search) {
         val q = search.trim().lowercase()
         if (q.isEmpty()) models else models.filter {
-            it.id.lowercase().contains(q) || it.displayName.lowercase().contains(q)
+            it.id.lowercase().contains(q) ||
+                it.displayName.lowercase().contains(q) ||
+                (it.badge?.lowercase()?.contains(q) == true)
         }
     }
 
@@ -833,6 +852,28 @@ private fun CloudModelPickerDialog(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        info.badge?.let { badgeText ->
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (info.isRecommended) {
+                                                    MaterialTheme.colorScheme.tertiaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = badgeText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (info.isRecommended) {
+                                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                     if (selected) {
                                         Icon(

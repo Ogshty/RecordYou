@@ -152,12 +152,17 @@ class DeepSeekTranscriptionClient(
             return root["data"]?.jsonArray?.mapNotNull { el ->
                 val id = el.jsonObject["id"]?.jsonPrimitive?.content?.trim().orEmpty()
                 if (id.isEmpty()) return@mapNotNull null
-                val title = when (id) {
-                    "deepseek-chat" -> "DeepSeek Chat (V3)"
-                    "deepseek-reasoner" -> "DeepSeek Reasoner (R1)"
-                    else -> id
+                val (title, badge, recommended) = when (id) {
+                    "deepseek-chat" -> Triple("DeepSeek Chat (V3)", "★ Рекомендуется", true)
+                    "deepseek-reasoner" -> Triple("DeepSeek Reasoner (R1)", "◆ Глубокий анализ", false)
+                    else -> Triple(id, null, false)
                 }
-                GeminiModelInfo(id = id, displayName = title)
+                GeminiModelInfo(
+                    id = id,
+                    displayName = title,
+                    badge = badge,
+                    isRecommended = recommended
+                )
             }.orEmpty().distinctBy { it.id }
         }
     }
