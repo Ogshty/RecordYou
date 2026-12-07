@@ -85,8 +85,10 @@ class OnDeviceTranscriptionClient(
         require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             "Локальная расшифровка аудиофайлов через системный движок требует Android 13+"
         }
-        require(SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-            "Офлайн-распознавание речи недоступно. Проверьте языковые пакеты в настройках Android или выберите Gemini."
+        val onDeviceOk = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        val systemSpeechOk = SpeechRecognizer.isRecognitionAvailable(context)
+        require(onDeviceOk || systemSpeechOk) {
+            "Системное распознавание речи недоступно. Проверьте языковые пакеты Google в настройках Android или выберите Gemini."
         }
 
         val pcm16k = withContext(Dispatchers.IO) {
@@ -98,7 +100,7 @@ class OnDeviceTranscriptionClient(
         val rawSegments = mutableListOf<Pair<LongRange, String>>()
 
         for (chunk in chunks) {
-            val recognized = recognizeChunkOnDevice(chunk.pcmBytes)
+            val recognized = recognizeChunkOnDevice(chunk.pcmBytes, useOnDevice = onDeviceOk)
             if (recognized.isNotBlank()) {
                 rawSegments.add((chunk.startMs..chunk.endMs) to recognized)
             }
@@ -106,7 +108,7 @@ class OnDeviceTranscriptionClient(
         return rawSegments
     }
 
-    private suspend fun recognizeChunkOnDevice(pcmBytes: ByteArray): String =
+    private suspend fun recognizeChunkOnDevice(pcmBytes: ByteArray, useOnDevice: Boolean): String =
         withContext(Dispatchers.Main.immediate) {
             val pipe = ParcelFileDescriptor.createPipe()
             val readEnd = pipe[0]
@@ -129,7 +131,11 @@ class OnDeviceTranscriptionClient(
 
             try {
                 suspendCancellableCoroutine { cont ->
-                    val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                    val recognizer = if (useOnDevice) {
+                        SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                    } else {
+                        SpeechRecognizer.createSpeechRecognizer(context)
+                    }
                     var finished = false
 
                     fun cleanup() {
