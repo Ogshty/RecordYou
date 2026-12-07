@@ -59,6 +59,7 @@ data class RecordingItem(
 @Serializable
 enum class AiProviderType(val shortTitle: String) {
     GEMINI("Gemini"),
+    DEEPSEEK("DeepSeek"),
     ON_DEVICE("На устройстве"),
     LOCAL_SERVER("Локальный ПК"),
     OPENAI("OpenAI"),
@@ -92,6 +93,8 @@ data class AiSettings(
     val provider: AiProviderType = AiProviderType.GEMINI,
     val apiKey: String = "",
     val geminiModel: String = "gemini-2.5-flash",
+    val deepSeekApiKey: String = "",
+    val deepSeekModel: String = "deepseek-chat",
     val openAiModel: String = "gpt-4o-mini",
     val openAiBaseUrl: String = "https://api.openai.com/v1",
     val localAsrUrl: String = "http://192.168.1.100:8000",

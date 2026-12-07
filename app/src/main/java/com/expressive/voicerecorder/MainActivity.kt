@@ -195,6 +195,7 @@ private fun ExpressiveRecorderRoot(
             onSave = vm::saveAiSettings,
             onClearStatus = vm::clearDiagnosticsMessage,
             onTestGemini = vm::testGeminiConnection,
+            onTestDeepSeek = vm::testDeepSeekConnection,
             onTestLocalServer = vm::testLocalServerConnection,
             onDownloadGeminiNano = vm::downloadGeminiNano
         )

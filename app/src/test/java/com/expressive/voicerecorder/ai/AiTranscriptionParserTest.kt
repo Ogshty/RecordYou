@@ -139,4 +139,22 @@ class AiTranscriptionParserTest {
         assertEquals("gemini-2.5-pro", sorted[1].id)
         assertEquals("gemini-2.0-flash", sorted[2].id)
     }
+
+    @Test
+    fun deepSeekModelsParserExtractsChatAndReasoner() {
+        val dsJson = """
+            {
+              "object": "list",
+              "data": [
+                {"id": "deepseek-chat", "object": "model"},
+                {"id": "deepseek-reasoner", "object": "model"}
+              ]
+            }
+        """.trimIndent()
+        val parsed = DeepSeekTranscriptionClient.parseModelsJson(dsJson)
+        assertEquals(2, parsed.size)
+        assertEquals("deepseek-chat", parsed[0].id)
+        assertEquals("DeepSeek Chat (V3)", parsed[0].displayName)
+        assertEquals("deepseek-reasoner", parsed[1].id)
+    }
 }

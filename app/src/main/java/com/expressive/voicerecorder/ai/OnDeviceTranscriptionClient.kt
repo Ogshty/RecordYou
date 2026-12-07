@@ -47,28 +47,7 @@ class OnDeviceTranscriptionClient(
         durationMs: Long,
         bookmarks: List<BookmarkMarker>
     ): AiTranscriptionResult {
-        require(audioFile.exists()) { "Аудиофайл не найден" }
-        require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            "Локальная расшифровка аудиофайлов через системный движок требует Android 13+"
-        }
-        require(SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-            "Офлайн-распознавание речи недоступно. Проверьте языковые пакеты в настройках Android или выберите Gemini / Локальный ПК."
-        }
-
-        val pcm16k = withContext(Dispatchers.IO) {
-            PcmAudioTools.decodeFileTo16kMonoPcm(audioFile)
-        }
-        require(pcm16k.isNotEmpty()) { "Не удалось декодировать аудиодорожку в PCM" }
-
-        val chunks = PcmAudioTools.splitIntoChunks(pcm16k)
-        val rawSegments = mutableListOf<Pair<LongRange, String>>()
-
-        for (chunk in chunks) {
-            val recognized = recognizeChunkOnDevice(chunk.pcmBytes)
-            if (recognized.isNotBlank()) {
-                rawSegments.add((chunk.startMs..chunk.endMs) to recognized)
-            }
-        }
+        val rawSegments = extractRawSegmentsOnDevice(audioFile)
 
         if (rawSegments.isEmpty()) {
             return LocalEditorialRefiner.buildRefinedResult(
@@ -99,6 +78,32 @@ class OnDeviceTranscriptionClient(
             style = settings.editorialStyle,
             providerLabel = "Android On-Device + Локальный редактор"
         )
+    }
+
+    suspend fun extractRawSegmentsOnDevice(audioFile: File): List<Pair<LongRange, String>> {
+        require(audioFile.exists()) { "Аудиофайл не найден" }
+        require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            "Локальная расшифровка аудиофайлов через системный движок требует Android 13+"
+        }
+        require(SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            "Офлайн-распознавание речи недоступно. Проверьте языковые пакеты в настройках Android или выберите Gemini."
+        }
+
+        val pcm16k = withContext(Dispatchers.IO) {
+            PcmAudioTools.decodeFileTo16kMonoPcm(audioFile)
+        }
+        require(pcm16k.isNotEmpty()) { "Не удалось декодировать аудиодорожку в PCM" }
+
+        val chunks = PcmAudioTools.splitIntoChunks(pcm16k)
+        val rawSegments = mutableListOf<Pair<LongRange, String>>()
+
+        for (chunk in chunks) {
+            val recognized = recognizeChunkOnDevice(chunk.pcmBytes)
+            if (recognized.isNotBlank()) {
+                rawSegments.add((chunk.startMs..chunk.endMs) to recognized)
+            }
+        }
+        return rawSegments
     }
 
     private suspend fun recognizeChunkOnDevice(pcmBytes: ByteArray): String =

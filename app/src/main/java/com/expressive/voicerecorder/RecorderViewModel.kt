@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.expressive.voicerecorder.ai.AiTranscriptionClient
+import com.expressive.voicerecorder.ai.DeepSeekTranscriptionClient
 import com.expressive.voicerecorder.ai.DemoTranscriptionClient
 import com.expressive.voicerecorder.ai.GeminiModelInfo
 import com.expressive.voicerecorder.ai.GeminiNanoAvailability
@@ -57,6 +58,7 @@ data class AiDiagnosticsState(
     val statusMessage: String? = null,
     val isSuccess: Boolean = false,
     val geminiModels: List<GeminiModelInfo> = emptyList(),
+    val deepSeekModels: List<GeminiModelInfo> = emptyList(),
     val onDeviceSpeechAvailable: Boolean = false,
     val nanoAvailability: GeminiNanoAvailability = GeminiNanoAvailability.UNAVAILABLE,
     val isDownloadingNano: Boolean = false,
@@ -141,6 +143,11 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
             _aiDiagnostics.value.geminiModels.isEmpty()
         ) {
             fetchGeminiModels(current, silent = true)
+        } else if (current.provider == AiProviderType.DEEPSEEK &&
+            current.deepSeekApiKey.isNotBlank() &&
+            _aiDiagnostics.value.deepSeekModels.isEmpty()
+        ) {
+            fetchDeepSeekModels(current, silent = true)
         }
     }
 
@@ -223,6 +230,45 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
 
     fun testGeminiConnection(draft: AiSettings) {
         fetchGeminiModels(draft, silent = false)
+    }
+
+    fun testDeepSeekConnection(draft: AiSettings) {
+        fetchDeepSeekModels(draft, silent = false)
+    }
+
+    private fun fetchDeepSeekModels(draft: AiSettings, silent: Boolean) {
+        viewModelScope.launch {
+            _aiDiagnostics.update {
+                it.copy(
+                    isChecking = true,
+                    statusMessage = if (silent) it.statusMessage else null
+                )
+            }
+            val result = DeepSeekTranscriptionClient(getApplication(), draft).fetchAvailableModels()
+            _aiDiagnostics.update { prev ->
+                result.fold(
+                    onSuccess = { models ->
+                        prev.copy(
+                            isChecking = false,
+                            deepSeekModels = models,
+                            statusMessage = if (silent) prev.statusMessage else {
+                                "DeepSeek ключ действителен · моделей: ${models.size}"
+                            },
+                            isSuccess = if (silent) prev.isSuccess else true
+                        )
+                    },
+                    onFailure = { err ->
+                        prev.copy(
+                            isChecking = false,
+                            statusMessage = if (silent) prev.statusMessage else {
+                                err.localizedMessage ?: "Ошибка подключения к DeepSeek"
+                            },
+                            isSuccess = if (silent) prev.isSuccess else false
+                        )
+                    }
+                )
+            }
+        }
     }
 
     private fun fetchGeminiModels(draft: AiSettings, silent: Boolean) {
@@ -415,6 +461,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
 
         val client: AiTranscriptionClient = when (effectiveSettings.provider) {
             AiProviderType.GEMINI -> GeminiTranscriptionClient(effectiveSettings)
+            AiProviderType.DEEPSEEK -> DeepSeekTranscriptionClient(getApplication(), effectiveSettings)
             AiProviderType.ON_DEVICE -> OnDeviceTranscriptionClient(getApplication(), effectiveSettings, nanoRefiner)
             AiProviderType.LOCAL_SERVER -> LocalServerTranscriptionClient(effectiveSettings)
             AiProviderType.OPENAI -> OpenAiTranscriptionClient(effectiveSettings)

@@ -87,6 +87,7 @@ fun AiSettingsSheet(
     onSave: (AiSettings) -> Unit,
     onClearStatus: () -> Unit,
     onTestGemini: (AiSettings) -> Unit,
+    onTestDeepSeek: (AiSettings) -> Unit,
     onTestLocalServer: (AiSettings) -> Unit,
     onDownloadGeminiNano: () -> Unit
 ) {
@@ -96,19 +97,22 @@ fun AiSettingsSheet(
     var showModelPickerDialog by remember { mutableStateOf(false) }
 
     val activeTab = when (draft.provider) {
-        AiProviderType.GEMINI -> SettingsTab.CLOUD
+        AiProviderType.GEMINI, AiProviderType.DEEPSEEK -> SettingsTab.CLOUD
         AiProviderType.ON_DEVICE -> SettingsTab.OFFLINE
         AiProviderType.LOCAL_SERVER, AiProviderType.OPENAI, AiProviderType.DEMO -> SettingsTab.CUSTOM
     }
 
-    LaunchedEffect(draft.provider, draft.apiKey) {
-        val trimmedKey = draft.apiKey.trim()
-        if (draft.provider == AiProviderType.GEMINI &&
-            trimmedKey.length >= 24 &&
-            diagnostics.geminiModels.isEmpty() &&
-            !diagnostics.isChecking
-        ) {
-            onTestGemini(draft)
+    LaunchedEffect(draft.provider, draft.apiKey, draft.deepSeekApiKey) {
+        if (draft.provider == AiProviderType.GEMINI) {
+            val trimmedKey = draft.apiKey.trim()
+            if (trimmedKey.length >= 24 && diagnostics.geminiModels.isEmpty() && !diagnostics.isChecking) {
+                onTestGemini(draft)
+            }
+        } else if (draft.provider == AiProviderType.DEEPSEEK) {
+            val trimmedDsKey = draft.deepSeekApiKey.trim()
+            if (trimmedDsKey.length >= 20 && diagnostics.deepSeekModels.isEmpty() && !diagnostics.isChecking) {
+                onTestDeepSeek(draft)
+            }
         }
     }
 
@@ -164,7 +168,10 @@ fun AiSettingsSheet(
                             onCheckedChange = {
                                 onClearStatus()
                                 draft = when (tab) {
-                                    SettingsTab.CLOUD -> draft.copy(provider = AiProviderType.GEMINI)
+                                    SettingsTab.CLOUD -> {
+                                        if (draft.provider == AiProviderType.DEEPSEEK) draft
+                                        else draft.copy(provider = AiProviderType.GEMINI)
+                                    }
                                     SettingsTab.OFFLINE -> draft.copy(provider = AiProviderType.ON_DEVICE)
                                     SettingsTab.CUSTOM -> {
                                         if (draft.provider in setOf(
@@ -195,19 +202,56 @@ fun AiSettingsSheet(
                 ) {
                     when (activeTab) {
                         SettingsTab.CLOUD -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = draft.provider == AiProviderType.GEMINI,
+                                    onClick = {
+                                        draft = draft.copy(provider = AiProviderType.GEMINI)
+                                        onClearStatus()
+                                    },
+                                    label = { Text("Google Gemini") }
+                                )
+                                FilterChip(
+                                    selected = draft.provider == AiProviderType.DEEPSEEK,
+                                    onClick = {
+                                        draft = draft.copy(provider = AiProviderType.DEEPSEEK)
+                                        onClearStatus()
+                                    },
+                                    label = { Text("DeepSeek API") }
+                                )
+                            }
+
+                            val isDeepSeek = draft.provider == AiProviderType.DEEPSEEK
                             SectionTitle(
                                 icon = Icons.Filled.AutoAwesome,
-                                title = "Google Gemini",
-                                subtitle = "Точная расшифровка речи, спикеры, пунктуация и задачи"
+                                title = if (isDeepSeek) "DeepSeek API" else "Google Gemini",
+                                subtitle = if (isDeepSeek) {
+                                    "Речь на телефоне + умная редактура и конспект через DeepSeek"
+                                } else {
+                                    "Точная расшифровка речи, спикеры, пунктуация и задачи"
+                                }
                             )
 
                             OutlinedTextField(
-                                value = draft.apiKey,
-                                onValueChange = { draft = draft.copy(apiKey = it) },
+                                value = if (isDeepSeek) draft.deepSeekApiKey else draft.apiKey,
+                                onValueChange = { value ->
+                                    draft = if (isDeepSeek) {
+                                        draft.copy(deepSeekApiKey = value)
+                                    } else {
+                                        draft.copy(apiKey = value)
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
-                                label = { Text("API-ключ Gemini") },
-                                placeholder = { Text("Вставьте ключ из Google AI Studio") },
+                                label = { Text(if (isDeepSeek) "API-ключ DeepSeek" else "API-ключ Gemini") },
+                                placeholder = {
+                                    Text(if (isDeepSeek) "sk-..." else "Вставьте ключ из Google AI Studio")
+                                },
                                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
                                     IconButton(onClick = { showKey = !showKey }) {
@@ -220,15 +264,23 @@ fun AiSettingsSheet(
                                 shape = RoundedCornerShape(18.dp)
                             )
 
-                            // Compact clickable row for model selection (opens clean modal dialog)
-                            val matchedModel = diagnostics.geminiModels.find { it.id == draft.geminiModel }
+                            val currentModelId = if (isDeepSeek) draft.deepSeekModel else draft.geminiModel
+                            val currentModels = if (isDeepSeek) diagnostics.deepSeekModels else diagnostics.geminiModels
+                            val matchedModel = currentModels.find { it.id == currentModelId }
+
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(18.dp))
                                     .clickable {
-                                        if (diagnostics.geminiModels.isEmpty() && draft.apiKey.trim().length >= 24) {
-                                            onTestGemini(draft)
+                                        if (isDeepSeek) {
+                                            if (diagnostics.deepSeekModels.isEmpty() && draft.deepSeekApiKey.trim().length >= 20) {
+                                                onTestDeepSeek(draft)
+                                            }
+                                        } else {
+                                            if (diagnostics.geminiModels.isEmpty() && draft.apiKey.trim().length >= 24) {
+                                                onTestGemini(draft)
+                                            }
                                         }
                                         showModelPickerDialog = true
                                     },
@@ -249,12 +301,12 @@ fun AiSettingsSheet(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
-                                            text = matchedModel?.displayName ?: draft.geminiModel,
+                                            text = matchedModel?.displayName ?: currentModelId,
                                             style = MaterialTheme.typography.titleMedium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        if (matchedModel != null) {
+                                        if (matchedModel != null && matchedModel.displayName != matchedModel.id) {
                                             Text(
                                                 text = matchedModel.id,
                                                 style = MaterialTheme.typography.labelSmall,
@@ -266,9 +318,9 @@ fun AiSettingsSheet(
                                         LoadingIndicator(modifier = Modifier.size(22.dp))
                                     } else {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (diagnostics.geminiModels.isNotEmpty()) {
+                                            if (currentModels.isNotEmpty()) {
                                                 Text(
-                                                    text = "${diagnostics.geminiModels.size}",
+                                                    text = "${currentModels.size}",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
@@ -649,13 +701,19 @@ fun AiSettingsSheet(
     }
 
     if (showModelPickerDialog) {
-        GeminiModelPickerDialog(
-            selectedModelId = draft.geminiModel,
-            models = diagnostics.geminiModels,
+        val isDeepSeek = draft.provider == AiProviderType.DEEPSEEK
+        CloudModelPickerDialog(
+            title = if (isDeepSeek) "Модель DeepSeek" else "Модель Gemini",
+            selectedModelId = if (isDeepSeek) draft.deepSeekModel else draft.geminiModel,
+            models = if (isDeepSeek) diagnostics.deepSeekModels else diagnostics.geminiModels,
             isLoading = diagnostics.isChecking,
-            onRefresh = { onTestGemini(draft) },
+            onRefresh = { if (isDeepSeek) onTestDeepSeek(draft) else onTestGemini(draft) },
             onSelect = { modelId ->
-                draft = draft.copy(geminiModel = modelId)
+                draft = if (isDeepSeek) {
+                    draft.copy(deepSeekModel = modelId)
+                } else {
+                    draft.copy(geminiModel = modelId)
+                }
                 showModelPickerDialog = false
             },
             onDismiss = { showModelPickerDialog = false }
@@ -665,7 +723,8 @@ fun AiSettingsSheet(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun GeminiModelPickerDialog(
+private fun CloudModelPickerDialog(
+    title: String,
     selectedModelId: String,
     models: List<com.expressive.voicerecorder.ai.GeminiModelInfo>,
     isLoading: Boolean,
@@ -691,7 +750,7 @@ private fun GeminiModelPickerDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Модель Gemini", style = MaterialTheme.typography.titleLarge)
+                Text(title, style = MaterialTheme.typography.titleLarge)
                 IconButton(onClick = onRefresh, enabled = !isLoading) {
                     if (isLoading) {
                         LoadingIndicator(modifier = Modifier.size(20.dp))

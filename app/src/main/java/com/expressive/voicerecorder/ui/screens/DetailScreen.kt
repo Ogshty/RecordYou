@@ -238,6 +238,13 @@ fun DetailScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text("DeepSeek API (речь + редактура)") },
+                                onClick = {
+                                    splitMenuExpanded = false
+                                    onTranscribe(AiProviderType.DEEPSEEK)
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Локально на телефоне (Офлайн + Nano)") },
                                 onClick = {
                                     splitMenuExpanded = false
