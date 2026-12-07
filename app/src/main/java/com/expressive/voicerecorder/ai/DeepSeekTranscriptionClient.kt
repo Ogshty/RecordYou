@@ -44,13 +44,7 @@ class DeepSeekTranscriptionClient(
         val onDeviceExtractor = OnDeviceTranscriptionClient(context, settings)
         val rawSegments = onDeviceExtractor.extractRawSegmentsOnDevice(audioFile)
         if (rawSegments.isEmpty()) {
-            return@withContext LocalEditorialRefiner.buildRefinedResult(
-                rawSegments = listOf((0L..durationMs) to "Речь не обнаружена."),
-                bookmarks = bookmarks,
-                removeFillers = settings.removeFillers,
-                style = settings.editorialStyle,
-                providerLabel = "DeepSeek"
-            )
+            throw IllegalStateException("На записи не удалось распознать речь. Попробуйте сказать громче или выберите Gemini.")
         }
 
         val systemPrompt = AiTranscriptionParser.buildEditorialSystemPrompt(

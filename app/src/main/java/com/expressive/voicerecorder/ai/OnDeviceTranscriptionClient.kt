@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import com.expressive.voicerecorder.model.AiSettings
 import com.expressive.voicerecorder.model.BookmarkMarker
 import kotlinx.coroutines.Dispatchers
@@ -50,13 +51,7 @@ class OnDeviceTranscriptionClient(
         val rawSegments = extractRawSegmentsOnDevice(audioFile)
 
         if (rawSegments.isEmpty()) {
-            return LocalEditorialRefiner.buildRefinedResult(
-                rawSegments = listOf((0L..durationMs) to "Речь не распознана (проверьте громкость или офлайн-языковой пакет в системе)."),
-                bookmarks = bookmarks,
-                removeFillers = settings.removeFillers,
-                style = settings.editorialStyle,
-                providerLabel = "Android On-Device"
-            )
+            throw IllegalStateException("На записи не удалось распознать речь. Проверьте громкость или выберите Gemini.")
         }
 
         if (settings.useGeminiNanoOnDevice) {
@@ -94,13 +89,15 @@ class OnDeviceTranscriptionClient(
         val pcm16k = withContext(Dispatchers.IO) {
             PcmAudioTools.decodeFileTo16kMonoPcm(audioFile)
         }
+        Log.d("RecordYouAI", "Decoded PCM16k bytes=${pcm16k.size} file=${audioFile.name}")
         require(pcm16k.isNotEmpty()) { "Не удалось декодировать аудиодорожку в PCM" }
 
         val chunks = PcmAudioTools.splitIntoChunks(pcm16k)
         val rawSegments = mutableListOf<Pair<LongRange, String>>()
 
-        for (chunk in chunks) {
+        for ((idx, chunk) in chunks.withIndex()) {
             val recognized = recognizeChunkOnDevice(chunk.pcmBytes, useOnDevice = onDeviceOk)
+            Log.d("RecordYouAI", "OnDevice chunk[$idx] ${chunk.startMs}..${chunk.endMs}ms -> '$recognized'")
             if (recognized.isNotBlank()) {
                 rawSegments.add((chunk.startMs..chunk.endMs) to recognized)
             }
@@ -137,6 +134,7 @@ class OnDeviceTranscriptionClient(
                         SpeechRecognizer.createSpeechRecognizer(context)
                     }
                     var finished = false
+                    var lastPartial = ""
 
                     fun cleanup() {
                         runCatching { recognizer.destroy() }
@@ -152,16 +150,24 @@ class OnDeviceTranscriptionClient(
                         override fun onRmsChanged(rmsdB: Float) {}
                         override fun onBufferReceived(buffer: ByteArray?) {}
                         override fun onEndOfSpeech() {}
-                        override fun onPartialResults(partialResults: Bundle?) {}
+                        override fun onPartialResults(partialResults: Bundle?) {
+                            val partial = partialResults
+                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull { it.isNotBlank() }
+                                .orEmpty()
+                            if (partial.isNotBlank()) {
+                                lastPartial = partial
+                                Log.d("RecordYouAI", "OnDevice partial='$partial'")
+                            }
+                        }
                         override fun onEvent(eventType: Int, params: Bundle?) {}
 
                         override fun onResults(results: Bundle?) {
                             if (finished) return
                             finished = true
-                            val text = results
-                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                                ?.firstOrNull()
-                                .orEmpty()
+                            val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                            Log.d("RecordYouAI", "OnDevice final list=$list lastPartial='$lastPartial'")
+                            val text = list.firstOrNull { it.isNotBlank() }.orEmpty().ifBlank { lastPartial }
                             cleanup()
                             if (cont.isActive) cont.resume(text)
                         }
@@ -169,9 +175,11 @@ class OnDeviceTranscriptionClient(
                         override fun onError(error: Int) {
                             if (finished) return
                             finished = true
+                            Log.w("RecordYouAI", "OnDevice error=$error lastPartial='$lastPartial'")
                             cleanup()
-                            // NO_MATCH (7) or SPEECH_TIMEOUT (6) simply means silence in this chunk
-                            if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            if (lastPartial.isNotBlank()) {
+                                if (cont.isActive) cont.resume(lastPartial)
+                            } else if (error == SpeechRecognizer.ERROR_NO_MATCH ||
                                 error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                             ) {
                                 if (cont.isActive) cont.resume("")
@@ -192,6 +200,7 @@ class OnDeviceTranscriptionClient(
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
+                        putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                         putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, readEnd)
                         putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)

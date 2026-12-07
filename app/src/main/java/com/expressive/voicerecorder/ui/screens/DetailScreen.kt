@@ -426,6 +426,34 @@ fun DetailScreen(
                 }
             }
 
+            // Prominent error banner even when previous segments exist
+            if (recording.status == RecordingStatus.ERROR && !recording.errorMessage.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.errorContainer
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = recording.errorMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onTranscribe(null) }) {
+                                Text("Повторить")
+                            }
+                            OutlinedButton(onClick = { onTranscribe(AiProviderType.GEMINI) }) {
+                                Text("Через Gemini")
+                            }
+                        }
+                    }
+                }
+            }
+
             // Body content
             when {
                 recording.status == RecordingStatus.TRANSCRIBING -> {
@@ -461,16 +489,12 @@ fun DetailScreen(
                     ) {
                         Text(
                             text = if (recording.status == RecordingStatus.ERROR) {
-                                recording.errorMessage ?: "Ошибка расшифровки"
+                                "Не удалось расшифровать запись"
                             } else {
                                 "Запись готова к расшифровке"
                             },
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (recording.status == RecordingStatus.ERROR) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            }
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
@@ -478,17 +502,6 @@ fun DetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        if (recording.status == RecordingStatus.ERROR) {
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = { onTranscribe(null) }) {
-                                    Text("Повторить")
-                                }
-                                OutlinedButton(onClick = { onTranscribe(AiProviderType.ON_DEVICE) }) {
-                                    Text("Офлайн на телефоне")
-                                }
-                            }
-                        }
                     }
                 }
 
