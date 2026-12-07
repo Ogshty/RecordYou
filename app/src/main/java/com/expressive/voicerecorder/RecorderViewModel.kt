@@ -2,6 +2,7 @@ package com.expressive.voicerecorder
 
 import android.app.Application
 import android.speech.SpeechRecognizer
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.expressive.voicerecorder.ai.AiTranscriptionClient
@@ -421,6 +422,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         }
 
         viewModelScope.launch {
+            Log.d("RecordYouAI", "Start transcription id=$recordingId provider=${effectiveSettings.provider}")
             repository.updateRecording(recordingId) {
                 it.copy(status = RecordingStatus.TRANSCRIBING, errorMessage = null)
             }
@@ -431,6 +433,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
                     bookmarks = target.bookmarks
                 )
             }.onSuccess { result ->
+                Log.d("RecordYouAI", "Transcription success id=$recordingId segments=${result.segments.size}")
                 repository.updateRecording(recordingId) { rec ->
                     val updatedTitle = if (rec.title.startsWith("Запись ·") && result.suggestedTitle.isNotBlank()) {
                         result.suggestedTitle
@@ -444,6 +447,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             }.onFailure { err ->
+                Log.e("RecordYouAI", "Transcription failed id=$recordingId", err)
                 repository.updateRecording(recordingId) { rec ->
                     rec.copy(
                         status = RecordingStatus.ERROR,

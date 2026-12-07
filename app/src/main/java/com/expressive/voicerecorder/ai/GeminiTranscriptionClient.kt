@@ -1,9 +1,11 @@
 package com.expressive.voicerecorder.ai
 
 import android.util.Base64
+import android.util.Log
 import com.expressive.voicerecorder.model.AiSettings
 import com.expressive.voicerecorder.model.BookmarkMarker
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -89,35 +91,64 @@ class GeminiTranscriptionClient(
             })
         }
 
-        val model = settings.geminiModel.trim().ifBlank { "gemini-2.5-flash" }
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${settings.apiKey.trim()}"
-        val request = Request.Builder()
-            .url(url)
-            .post(requestPayload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-            .build()
-
-        val responseText = httpClient.newCall(request).execute().use { response ->
-            val bodyStr = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw IllegalStateException("Gemini API ошибка (${response.code}): ${extractApiError(bodyStr)}")
-            }
-            bodyStr
+        val requestedModel = settings.geminiModel.trim().ifBlank { "gemini-2.5-flash" }
+        val modelsToTry = if (requestedModel != "gemini-2.5-flash") {
+            listOf(requestedModel, requestedModel, "gemini-2.5-flash")
+        } else {
+            listOf(requestedModel, requestedModel)
         }
 
-        val root = json.parseToJsonElement(responseText).jsonObject
-        val text = root["candidates"]?.jsonArray?.firstOrNull()
-            ?.jsonObject?.get("content")
-            ?.jsonObject?.get("parts")
-            ?.jsonArray?.firstOrNull()
-            ?.jsonObject?.get("text")
-            ?.jsonPrimitive?.content
-            ?: throw IllegalStateException("Пустой ответ от Gemini API")
+        var lastError: Throwable? = null
+        for ((attemptIdx, model) in modelsToTry.withIndex()) {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${settings.apiKey.trim()}"
+            val request = Request.Builder()
+                .url(url)
+                .post(requestPayload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
 
-        AiTranscriptionParser.parseStructuredResponse(
-            rawContent = text,
-            durationMs = durationMs,
-            providerLabel = "Gemini ($model)"
-        )
+            Log.d(TAG, "Gemini transcribe attempt=${attemptIdx + 1} model=$model bytes=${audioFile.length()}")
+            try {
+                val responseText = httpClient.newCall(request).execute().use { response ->
+                    val bodyStr = response.body?.string().orEmpty()
+                    Log.d(TAG, "Gemini HTTP ${response.code} for model=$model")
+                    if (!response.isSuccessful) {
+                        val msg = extractApiError(bodyStr)
+                        val isTransient = response.code == 503 || response.code == 429 ||
+                            (response.code == 404 && model != "gemini-2.5-flash")
+                        if (isTransient && attemptIdx < modelsToTry.lastIndex) {
+                            throw RetryableGeminiException(response.code, msg)
+                        }
+                        throw IllegalStateException("Gemini API ошибка (${response.code}): $msg")
+                    }
+                    bodyStr
+                }
+
+                val root = json.parseToJsonElement(responseText).jsonObject
+                val text = root["candidates"]?.jsonArray?.firstOrNull()
+                    ?.jsonObject?.get("content")
+                    ?.jsonObject?.get("parts")
+                    ?.jsonArray?.firstOrNull()
+                    ?.jsonObject?.get("text")
+                    ?.jsonPrimitive?.content
+                    ?: throw IllegalStateException("Пустой ответ от Gemini API")
+
+                val label = if (model != requestedModel) {
+                    "Gemini ($model · fallback с $requestedModel)"
+                } else {
+                    "Gemini ($model)"
+                }
+                return@withContext AiTranscriptionParser.parseStructuredResponse(
+                    rawContent = text,
+                    durationMs = durationMs,
+                    providerLabel = label
+                )
+            } catch (retry: RetryableGeminiException) {
+                Log.w(TAG, "Transient Gemini error (${retry.code}) on $model: ${retry.message}")
+                lastError = IllegalStateException("Gemini API ошибка (${retry.code}): ${retry.message}")
+                delay(1200L)
+            }
+        }
+        throw (lastError ?: IllegalStateException("Не удалось выполнить расшифровку через Gemini"))
     }
 
     suspend fun fetchAvailableModels(): Result<List<GeminiModelInfo>> = withContext(Dispatchers.IO) {
@@ -158,7 +189,10 @@ class GeminiTranscriptionClient(
         }.getOrElse { body.take(220) }
     }
 
+    private class RetryableGeminiException(val code: Int, override val message: String) : Exception(message)
+
     companion object {
+        private const val TAG = "RecordYouAI"
         private val jsonParser = Json { ignoreUnknownKeys = true }
 
         internal fun parseModelsPage(body: String): Pair<List<GeminiModelInfo>, String?> {
@@ -224,9 +258,10 @@ class GeminiTranscriptionClient(
         }
 
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(180, TimeUnit.SECONDS)
-            .writeTimeout(120, TimeUnit.SECONDS)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .callTimeout(75, TimeUnit.SECONDS)
             .build()
     }
 }

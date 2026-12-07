@@ -82,12 +82,11 @@ fun AiSettingsSheet(
     var showKey by remember { mutableStateOf(false) }
     var modelSearch by remember { mutableStateOf("") }
 
-    // Auto-fetch live models once user enters a full Gemini API key
+    // Auto-fetch live models once user enters a Gemini API key (AIza... or AQ....)
     LaunchedEffect(draft.provider, draft.apiKey) {
         val trimmedKey = draft.apiKey.trim()
         if (draft.provider == AiProviderType.GEMINI &&
-            trimmedKey.startsWith("AIza") &&
-            trimmedKey.length >= 32 &&
+            trimmedKey.length >= 24 &&
             diagnostics.geminiModels.isEmpty() &&
             !diagnostics.isChecking
         ) {
