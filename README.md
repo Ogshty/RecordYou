@@ -37,6 +37,9 @@
    - **Динамическая загрузка моделей** с вашего API-ключа (`GET /v1beta/models`) с рекомендациями для лучших моделей (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`, `gemini-2.0-flash`) и автоматическим резервом при `429`/`503`.
 2. **DeepSeek API**
    - Поддержка `deepseek-chat` (V3) и `deepseek-reasoner` (R1) с живой загрузкой списка через `GET /models`, отдельным ключом и структурированной редактурой/конспектом.
+3. **Локальный ИИ (полностью офлайн, ~2.75 ГБ)**
+   - Связка **`Whisper large-v3-turbo` (`q5_0`)** + **`Qwen3-4B` (`Q4_K_S`)** через `com.llamatik:core` (`whisper.cpp` + `llama.cpp`, `arm64-v8a`).
+   - Загрузка открытых весов в 1 клик внутри приложения без регистрации, токенов и региональных ограничений (поддержка докачки и резервного зеркала).
 - Интерактивный **Q&A по записи** с быстрыми пресетами (ключевые выводы, пост для Telegram, перевод на English).
 
 #### Настройки редактуры
@@ -48,6 +51,7 @@
 - **Язык:** Kotlin (встроенный Kotlin в AGP `9.3.3`)
 - **UI:** Jetpack Compose (`compose-bom:2026.09.00`), Material 3 Expressive (`1.5.0`), `androidx.graphics:graphics-shapes:1.1.0`
 - **Сеть и сериализация:** OkHttp `4.12.0`, `kotlinx-serialization-json` `1.7.3`, Kotlin Coroutines
+- **Локальный ИИ (on-device):** `com.llamatik:core:2.6.0` (`whisper.cpp` + `llama.cpp`, ARM64)
 - **Минимальная версия Android:** API 26 (Android 8.0), `compileSdk = 37`, `targetSdk = 35`
 
 ### Сборка и запуск
@@ -94,6 +98,9 @@ A smart Android voice recorder built in **Material 3 Expressive** (Jetpack Compo
    - **Dynamic model discovery** from your API key (`GET /v1beta/models`) with curated recommendations (`gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`, `gemini-2.0-flash`) and automatic fallback on `429`/`503`.
 2. **DeepSeek API**
    - Supports `deepseek-chat` (V3) and `deepseek-reasoner` (R1) with live model fetching via `GET /models`, separate API key, and structured editing/summarization.
+3. **Local AI (100% Offline, ~2.75 GiB)**
+   - **`Whisper large-v3-turbo` (`q5_0`)** + **`Qwen3-4B` (`Q4_K_S`)** powered on-device by `com.llamatik:core` (`whisper.cpp` + `llama.cpp`, `arm64-v8a`).
+   - One-click in-app download from open, un-gated repositories (no login tokens or geo-restrictions, with resumable HTTP Range support and mirror fallback).
 - Interactive **Transcript Q&A** with quick presets (key takeaways, Telegram post, translate to English).
 
 #### Editorial Settings
@@ -105,6 +112,7 @@ A smart Android voice recorder built in **Material 3 Expressive** (Jetpack Compo
 - **Language:** Kotlin (built-in AGP `9.3.3` Kotlin support)
 - **UI:** Jetpack Compose (`compose-bom:2026.09.00`), Material 3 Expressive (`1.5.0`), `androidx.graphics:graphics-shapes:1.1.0`
 - **Networking & Serialization:** OkHttp `4.12.0`, `kotlinx-serialization-json` `1.7.3`, Kotlin Coroutines
+- **On-device AI:** `com.llamatik:core:2.6.0` (`whisper.cpp` + `llama.cpp`, ARM64)
 - **Android SDK:** `minSdk = 26` (Android 8.0), `compileSdk = 37`, `targetSdk = 35`
 
 ### Build & Run

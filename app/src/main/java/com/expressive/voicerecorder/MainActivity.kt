@@ -112,6 +112,7 @@ private fun ExpressiveRecorderRoot(
     val recorderState by vm.recorderState.collectAsState()
     val playerState by vm.playerState.collectAsState()
     val aiSettings by vm.aiSettings.collectAsState()
+    val localModelsState by vm.localModelsState.collectAsState()
     val aiDiagnostics by vm.aiDiagnostics.collectAsState()
     val qaState by vm.qaState.collectAsState()
     val showSettingsSheet by vm.showSettingsSheet.collectAsState()
@@ -276,12 +277,16 @@ private fun ExpressiveRecorderRoot(
     if (showSettingsSheet) {
         AiSettingsSheet(
             currentSettings = aiSettings,
+            localModelsState = localModelsState,
             diagnostics = aiDiagnostics,
             onDismiss = vm::closeSettingsSheet,
             onSave = vm::saveAiSettings,
             onClearStatus = vm::clearDiagnosticsMessage,
             onTestGemini = vm::testGeminiConnection,
-            onTestDeepSeek = vm::testDeepSeekConnection
+            onTestDeepSeek = vm::testDeepSeekConnection,
+            onDownloadLocalModels = vm::downloadLocalModels,
+            onCancelLocalDownload = vm::cancelLocalModelsDownload,
+            onDeleteLocalModels = vm::deleteLocalModels
         )
     }
 }

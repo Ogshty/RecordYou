@@ -9,6 +9,9 @@ import com.expressive.voicerecorder.ai.AiTranscriptionClient
 import com.expressive.voicerecorder.ai.DeepSeekTranscriptionClient
 import com.expressive.voicerecorder.ai.GeminiModelInfo
 import com.expressive.voicerecorder.ai.GeminiTranscriptionClient
+import com.expressive.voicerecorder.ai.LocalAiTranscriptionClient
+import com.expressive.voicerecorder.ai.LocalModelManager
+import com.expressive.voicerecorder.ai.LocalModelsState
 import com.expressive.voicerecorder.audio.AudioPlayerController
 import com.expressive.voicerecorder.audio.PlayerState
 import com.expressive.voicerecorder.audio.RecorderEngineHolder
@@ -69,6 +72,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     private val settingsRepository = AiSettingsRepository(application)
     private val recorderController = RecorderEngineHolder.get(application)
     private val playerController = AudioPlayerController()
+    private val localModelManager = LocalModelManager(application)
 
     private val _currentScreen = MutableStateFlow<AppScreen>(AppScreen.Library)
     val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
@@ -91,6 +95,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     val recorderState: StateFlow<RecorderState> = recorderController.state
     val playerState: StateFlow<PlayerState> = playerController.state
     val aiSettings: StateFlow<AiSettings> = settingsRepository.settings
+    val localModelsState: StateFlow<LocalModelsState> = localModelManager.state
     val allRecordings: StateFlow<List<RecordingItem>> = repository.recordings
 
     val filteredRecordings: StateFlow<List<RecordingItem>> = combine(
@@ -121,6 +126,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openSettingsSheet() {
+        localModelManager.refreshState()
         _showSettingsSheet.value = true
         val current = settingsRepository.settings.value
         if (current.provider == AiProviderType.GEMINI &&
@@ -133,6 +139,21 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
             _aiDiagnostics.value.deepSeekModels.isEmpty()
         ) {
             fetchDeepSeekModels(current, silent = true)
+        }
+    }
+
+    fun downloadLocalModels() {
+        localModelManager.startDownload()
+    }
+
+    fun cancelLocalModelsDownload() {
+        localModelManager.cancelDownload()
+    }
+
+    fun deleteLocalModels() {
+        viewModelScope.launch {
+            localModelManager.deleteModels()
+            _snackbarMessage.value = "Локальные модели удалены"
         }
     }
 
@@ -405,9 +426,17 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
             currentSettings.copy(provider = overrideProvider)
         } else currentSettings
 
+        if (effectiveSettings.provider == AiProviderType.LOCAL && !localModelManager.state.value.isReady) {
+            settingsRepository.save(effectiveSettings)
+            _snackbarMessage.value = "Сначала скачайте локальные модели ИИ (~2.75 ГБ)"
+            openSettingsSheet()
+            return
+        }
+
         val client: AiTranscriptionClient = when (effectiveSettings.provider) {
             AiProviderType.GEMINI -> GeminiTranscriptionClient(effectiveSettings, getApplication())
             AiProviderType.DEEPSEEK -> DeepSeekTranscriptionClient(getApplication(), effectiveSettings)
+            AiProviderType.LOCAL -> LocalAiTranscriptionClient(getApplication(), effectiveSettings, localModelManager)
         }
 
         viewModelScope.launch {
@@ -470,6 +499,8 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
                     AiProviderType.GEMINI -> GeminiTranscriptionClient(currentSettings, getApplication())
                         .askAboutTranscript(transcript, q)
                     AiProviderType.DEEPSEEK -> DeepSeekTranscriptionClient(getApplication(), currentSettings)
+                        .askAboutTranscript(transcript, q)
+                    AiProviderType.LOCAL -> LocalAiTranscriptionClient(getApplication(), currentSettings, localModelManager)
                         .askAboutTranscript(transcript, q)
                 }
             }.onSuccess { ans ->

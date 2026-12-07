@@ -76,4 +76,21 @@ class WaveformUtilsTest {
         // Trailing silence at idx 7..9 -> returns null (nothing left to jump to)
         assertNull(AudioPlayerController.findSkipTargetMs(positionMs = 7_100L, durationMs = 10_000L, peaks = peaks))
     }
+
+    @Test
+    fun wavHeaderHasExactRiffPcm16Mono16kMetadata() {
+        val header = com.expressive.voicerecorder.ai.PcmAudioTools.buildWavHeader(pcmDataSize = 32000)
+        assertEquals(44, header.size)
+        assertEquals("RIFF", String(header.copyOfRange(0, 4), Charsets.US_ASCII))
+        assertEquals("WAVE", String(header.copyOfRange(8, 12), Charsets.US_ASCII))
+        assertEquals("fmt ", String(header.copyOfRange(12, 16), Charsets.US_ASCII))
+        assertEquals("data", String(header.copyOfRange(36, 40), Charsets.US_ASCII))
+        val bb = java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals(32036, bb.getInt(4))
+        assertEquals(1, bb.getShort(20).toInt())
+        assertEquals(1, bb.getShort(22).toInt())
+        assertEquals(16000, bb.getInt(24))
+        assertEquals(16, bb.getShort(34).toInt())
+        assertEquals(32000, bb.getInt(40))
+    }
 }

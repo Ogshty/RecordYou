@@ -241,4 +241,28 @@ class AiTranscriptionParserTest {
         assertEquals("https://generativelanguage.googleapis.com/v1beta/files/abc123", meta.uri)
         assertEquals("PROCESSING", meta.state)
     }
+
+    @Test
+    fun localClientParsesWhisperSegmentsAndStripsThinkingTags() {
+        val whisperJson = """
+            {
+              "language": "ru",
+              "segments": [
+                {"text": " Привет, проверим офлайн. ", "t0": 150, "t1": 2400},
+                {"text": "   ", "t0": 2400, "t1": 2600},
+                {"text": "Отлично работает!", "t0": 2700, "t1": 6500}
+              ]
+            }
+        """.trimIndent()
+
+        val segs = LocalAiTranscriptionClient.parseWhisperSegmentsJson(whisperJson, durationMs = 5000L)
+        assertEquals(2, segs.size)
+        assertEquals("Привет, проверим офлайн.", segs[0].rawText)
+        assertEquals(150L, segs[0].startMs)
+        assertEquals("Отлично работает!", segs[1].rawText)
+        assertEquals(5000L, segs[1].endMs)
+
+        val qwenWithThink = "<think>\nдумаю про json...\n</think>\n{\"title\":\"Тест\"}"
+        assertEquals("{\"title\":\"Тест\"}", LocalAiTranscriptionClient.stripThinkingTags(qwenWithThink))
+    }
 }

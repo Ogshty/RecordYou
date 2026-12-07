@@ -21,9 +21,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.OfflineBolt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
@@ -37,9 +40,11 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -68,6 +73,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import com.expressive.voicerecorder.AiDiagnosticsState
 import com.expressive.voicerecorder.ai.GeminiModelInfo
+import com.expressive.voicerecorder.ai.LocalModelsState
 import com.expressive.voicerecorder.model.AiProviderType
 import com.expressive.voicerecorder.model.AiSettings
 import com.expressive.voicerecorder.model.AudioQuality
@@ -77,12 +83,16 @@ import com.expressive.voicerecorder.model.EditorialStyle
 @Composable
 fun AiSettingsSheet(
     currentSettings: AiSettings,
+    localModelsState: LocalModelsState,
     diagnostics: AiDiagnosticsState,
     onDismiss: () -> Unit,
     onSave: (AiSettings) -> Unit,
     onClearStatus: () -> Unit,
     onTestGemini: (AiSettings) -> Unit,
-    onTestDeepSeek: (AiSettings) -> Unit
+    onTestDeepSeek: (AiSettings) -> Unit,
+    onDownloadLocalModels: () -> Unit,
+    onCancelLocalDownload: () -> Unit,
+    onDeleteLocalModels: () -> Unit
 ) {
     var draft by remember(currentSettings) { mutableStateOf(currentSettings) }
     var showKey by remember { mutableStateOf(false) }
@@ -90,16 +100,20 @@ fun AiSettingsSheet(
     var showModelPickerDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(draft.provider, draft.apiKey, draft.deepSeekApiKey) {
-        if (draft.provider == AiProviderType.GEMINI) {
-            val trimmedKey = draft.apiKey.trim()
-            if (trimmedKey.length >= 24 && diagnostics.geminiModels.isEmpty() && !diagnostics.isChecking) {
-                onTestGemini(draft)
+        when (draft.provider) {
+            AiProviderType.GEMINI -> {
+                val trimmedKey = draft.apiKey.trim()
+                if (trimmedKey.length >= 24 && diagnostics.geminiModels.isEmpty() && !diagnostics.isChecking) {
+                    onTestGemini(draft)
+                }
             }
-        } else {
-            val trimmedDsKey = draft.deepSeekApiKey.trim()
-            if (trimmedDsKey.length >= 20 && diagnostics.deepSeekModels.isEmpty() && !diagnostics.isChecking) {
-                onTestDeepSeek(draft)
+            AiProviderType.DEEPSEEK -> {
+                val trimmedDsKey = draft.deepSeekApiKey.trim()
+                if (trimmedDsKey.length >= 20 && diagnostics.deepSeekModels.isEmpty() && !diagnostics.isChecking) {
+                    onTestDeepSeek(draft)
+                }
             }
+            AiProviderType.LOCAL -> Unit
         }
     }
 
@@ -122,7 +136,7 @@ fun AiSettingsSheet(
                     style = MaterialTheme.typography.headlineMedium
                 )
                 Text(
-                    text = "Выберите облачный провайдер и модель",
+                    text = "Выберите облачный или локальный движок ИИ",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -160,9 +174,25 @@ fun AiSettingsSheet(
                             },
                             label = { Text("DeepSeek API") }
                         )
+                        FilterChip(
+                            selected = draft.provider == AiProviderType.LOCAL,
+                            onClick = {
+                                draft = draft.copy(provider = AiProviderType.LOCAL)
+                                onClearStatus()
+                            },
+                            label = { Text("Локальный ИИ") }
+                        )
                     }
 
-                    val isDeepSeek = draft.provider == AiProviderType.DEEPSEEK
+                    if (draft.provider == AiProviderType.LOCAL) {
+                        LocalAiDownloadPanel(
+                            state = localModelsState,
+                            onDownload = onDownloadLocalModels,
+                            onCancel = onCancelLocalDownload,
+                            onDelete = onDeleteLocalModels
+                        )
+                    } else {
+                        val isDeepSeek = draft.provider == AiProviderType.DEEPSEEK
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,
@@ -353,6 +383,7 @@ fun AiSettingsSheet(
                             }
                         }
                     }
+                    } // end cloud provider else
                 }
             }
 
@@ -748,4 +779,186 @@ private fun ApiKeyHelpLink(
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+}
+
+@Composable
+private fun LocalAiDownloadPanel(
+    state: LocalModelsState,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.OfflineBolt,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = "Whisper Turbo + Qwen3-4B",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Полностью офлайн на телефоне · без ключей и лимитов · ~2.75 ГБ",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        when {
+            state.isDownloading -> {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val downloadedMb = state.downloadedBytes / (1024L * 1024L)
+                        val totalMb = state.totalExpectedBytes / (1024L * 1024L)
+                        val pct = (state.progress * 100f).toInt()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = state.currentModelLabel.ifBlank { "Загрузка моделей..." },
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            Text(
+                                text = "$downloadedMb / $totalMb МБ ($pct%)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { state.progress },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = onCancel) {
+                                Text("Отменить")
+                            }
+                        }
+                    }
+                }
+            }
+
+            state.isReady -> {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Модели скачаны и готовы",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Text(
+                                    text = "Работает полностью без интернета",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = "Удалить локальные модели",
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                val partialMb = state.downloadedBytes / (1024L * 1024L)
+                Button(
+                    onClick = onDownload,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Download,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (partialMb > 5L) "Докачать модели ($partialMb МБ уже на диске)"
+                        else "Скачать модели (~2.75 ГБ)"
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = !state.error.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = state.error.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                    OutlinedButton(onClick = onDownload) {
+                        Text("Повтор")
+                    }
+                }
+            }
+        }
+    }
 }

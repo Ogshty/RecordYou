@@ -321,6 +321,13 @@ fun DetailScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text("Локальный ИИ (офлайн)") },
+                                onClick = {
+                                    splitMenuExpanded = false
+                                    onTranscribe(AiProviderType.LOCAL)
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Настройки ИИ...") },
                                 onClick = {
                                     splitMenuExpanded = false

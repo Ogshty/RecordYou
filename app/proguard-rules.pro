@@ -17,6 +17,11 @@
 # Android Quick Settings TileService
 -keep class com.expressive.voicerecorder.audio.RecordQuickTileService { *; }
 
+# Llamatik (whisper.cpp + llama.cpp JNI bindings)
+-keep class com.llamatik.core.platform.** { *; }
+-keep interface com.llamatik.core.platform.GenStream { *; }
+-dontwarn com.llamatik.**
+
 # OkHttp / Okio optional runtime annotations
 -dontwarn okhttp3.**
 -dontwarn okio.**

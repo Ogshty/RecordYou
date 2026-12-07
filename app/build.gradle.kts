@@ -18,8 +18,12 @@ android {
         applicationId = "com.expressive.voicerecorder"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0-beta.1"
+        versionCode = 4
+        versionName = "1.3.0-beta.1"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -74,6 +78,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.llamatik:core:2.6.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

@@ -279,6 +279,35 @@ internal object PcmAudioTools {
         return result
     }
 
+    fun writeWav16kMonoFile(pcm16kBytes: ByteArray, destFile: File) {
+        destFile.parentFile?.mkdirs()
+        destFile.outputStream().use { out ->
+            out.write(buildWavHeader(pcm16kBytes.size))
+            out.write(pcm16kBytes)
+        }
+    }
+
+    internal fun buildWavHeader(pcmDataSize: Int, sampleRate: Int = 16000, channels: Int = 1, bitsPerSample: Int = 16): ByteArray {
+        val byteRate = sampleRate * channels * (bitsPerSample / 8)
+        val blockAlign = channels * (bitsPerSample / 8)
+        val totalDataLen = pcmDataSize + 36
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        header.put("RIFF".toByteArray(Charsets.US_ASCII))
+        header.putInt(totalDataLen)
+        header.put("WAVE".toByteArray(Charsets.US_ASCII))
+        header.put("fmt ".toByteArray(Charsets.US_ASCII))
+        header.putInt(16)
+        header.putShort(1.toShort())
+        header.putShort(channels.toShort())
+        header.putInt(sampleRate)
+        header.putInt(byteRate)
+        header.putShort(blockAlign.toShort())
+        header.putShort(bitsPerSample.toShort())
+        header.put("data".toByteArray(Charsets.US_ASCII))
+        header.putInt(pcmDataSize)
+        return header.array()
+    }
+
     internal fun downmixAndResampleTo16k(
         rawPcmBytes: ByteArray,
         sourceSampleRate: Int,

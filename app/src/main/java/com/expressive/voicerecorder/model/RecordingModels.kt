@@ -59,7 +59,8 @@ data class RecordingItem(
 @Serializable
 enum class AiProviderType(val shortTitle: String) {
     GEMINI("Gemini"),
-    DEEPSEEK("DeepSeek")
+    DEEPSEEK("DeepSeek"),
+    LOCAL("Локальный ИИ")
 }
 
 @Serializable
