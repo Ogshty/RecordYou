@@ -4,56 +4,9 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Monochrome soundwave bars for Material You Themed Icons -->
-    <path
-        android:pathData="M30,47L30,53"
-        android:strokeAlpha="0.72"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.8" />
-    <path
-        android:pathData="M37,43.5L37,56.5"
-        android:strokeAlpha="0.86"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.8" />
-    <path
-        android:pathData="M71,43.5L71,56.5"
-        android:strokeAlpha="0.86"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.8" />
-    <path
-        android:pathData="M78,47L78,53"
-        android:strokeAlpha="0.72"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.8" />
-
-    <!-- Studio Microphone Capsule -->
+    <!-- Cookie8 badge with clean negative-space waveform + record dot cutouts -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,35C57.314,35 60,37.686 60,41L60,53C60,56.314 57.314,59 54,59C50.686,59 48,56.314 48,53L48,41C48,37.686 50.686,35 54,35Z" />
-
-    <!-- Cradle, stem, base -->
-    <path
-        android:pathData="M43,52L43,53A11,11 0 0,0 65,53L65,52"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.6" />
-    <path
-        android:pathData="M54,64L54,72"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.6" />
-    <path
-        android:pathData="M47.5,72L60.5,72"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="3.6" />
-
-    <!-- AI Sparkle accent -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M72,27.5Q72,35 79.5,35Q72,35 72,42.5Q72,35 64.5,35Q72,35 72,27.5Z" />
+        android:fillType="evenOdd"
+        android:pathData="M83.85,54C83.85,58.22 79.57,60.59 78.16,64.01C76.74,67.42 78.09,72.12 75.11,75.11C72.12,78.09 67.42,76.74 64.01,78.16C60.59,79.57 58.22,83.85 54,83.85C49.78,83.85 47.41,79.57 43.99,78.16C40.58,76.74 35.88,78.09 32.89,75.11C29.91,72.12 31.26,67.42 29.84,64.01C28.43,60.59 24.15,58.22 24.15,54C24.15,49.78 28.43,47.41 29.84,43.99C31.26,40.58 29.91,35.88 32.89,32.89C35.88,29.91 40.58,31.26 43.99,29.84C47.41,28.43 49.78,24.15 54,24.15C58.22,24.15 60.59,28.43 64.01,29.84C67.42,31.26 72.12,29.91 75.11,32.89C78.09,35.88 76.74,40.58 78.16,43.99C79.57,47.41 83.85,49.78 83.85,54Z M41,45A3.5,3.5 0 0,1 44.5,48.5L44.5,59.5A3.5,3.5 0 0,1 41,63A3.5,3.5 0 0,1 37.5,59.5L37.5,48.5A3.5,3.5 0 0,1 41,45Z M54,38A4.5,4.5 0 0,1 58.5,42.5L58.5,65.5A4.5,4.5 0 0,1 54,70A4.5,4.5 0 0,1 49.5,65.5L49.5,42.5A4.5,4.5 0 0,1 54,38Z M67,45A3.5,3.5 0 1,1 67,52A3.5,3.5 0 1,1 67,45Z M67,54.5A3.5,3.5 0 0,1 70.5,58L70.5,59.5A3.5,3.5 0 0,1 67,63A3.5,3.5 0 0,1 63.5,59.5L63.5,58A3.5,3.5 0 0,1 67,54.5Z" />
 </vector>
