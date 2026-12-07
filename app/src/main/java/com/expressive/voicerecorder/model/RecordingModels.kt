@@ -33,6 +33,7 @@ data class TranscriptSegment(
 data class AiSummary(
     val summary: String,
     val actionItems: List<String> = emptyList(),
+    val completedActionIndices: Set<Int> = emptySet(),
     val tags: List<String> = emptyList(),
     val providerUsed: String = ""
 )
@@ -79,6 +80,13 @@ enum class EditorialStyle(val title: String, val description: String) {
 }
 
 @Serializable
+enum class AudioQuality(val label: String, val sampleRate: Int, val bitRate: Int) {
+    COMPACT("Эконом (64 кбит/с)", 32000, 64000),
+    STANDARD("Стандарт (128 кбит/с)", 44100, 128000),
+    HIGH("Высокое (256 кбит/с)", 48000, 256000)
+}
+
+@Serializable
 data class AiSettings(
     val provider: AiProviderType = AiProviderType.GEMINI,
     val apiKey: String = "",
@@ -86,6 +94,7 @@ data class AiSettings(
     val deepSeekApiKey: String = "",
     val deepSeekModel: String = "deepseek-chat",
     val editorialStyle: EditorialStyle = EditorialStyle.CLEAN,
+    val audioQuality: AudioQuality = AudioQuality.STANDARD,
     val language: String = "ru",
     val removeFillers: Boolean = true,
     val diarizeSpeakers: Boolean = true,

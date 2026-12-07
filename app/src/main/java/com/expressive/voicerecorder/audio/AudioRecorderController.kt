@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.SystemClock
+import com.expressive.voicerecorder.model.AudioQuality
 import com.expressive.voicerecorder.model.BookmarkMarker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,7 @@ class AudioRecorderController(private val context: Context) {
     private val _state = MutableStateFlow(RecorderState())
     val state: StateFlow<RecorderState> = _state.asStateFlow()
 
-    fun startRecording(outputFile: File): Boolean {
+    fun startRecording(outputFile: File, quality: AudioQuality = AudioQuality.STANDARD): Boolean {
         stopInternal(deleteFile = true)
         outputFile.parentFile?.mkdirs()
 
@@ -57,8 +58,8 @@ class AudioRecorderController(private val context: Context) {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioSamplingRate(44100)
-                setAudioEncodingBitRate(128000)
+                setAudioSamplingRate(quality.sampleRate)
+                setAudioEncodingBitRate(quality.bitRate)
                 setOutputFile(outputFile.absolutePath)
                 prepare()
                 start()

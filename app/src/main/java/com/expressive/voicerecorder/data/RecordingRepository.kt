@@ -5,6 +5,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.expressive.voicerecorder.ai.PcmAudioTools
+import com.expressive.voicerecorder.audio.AudioTrimmer
 import com.expressive.voicerecorder.audio.WaveformUtils
 import com.expressive.voicerecorder.model.AiSettings
 import com.expressive.voicerecorder.model.BookmarkMarker
@@ -201,6 +202,62 @@ class RecordingRepository(private val context: Context) {
         }
     }
 
+    suspend fun toggleActionItem(recordingId: String, index: Int) {
+        updateRecording(recordingId) { rec ->
+            val summary = rec.aiSummary ?: return@updateRecording rec
+            val updatedDone = if (index in summary.completedActionIndices) {
+                summary.completedActionIndices - index
+            } else {
+                summary.completedActionIndices + index
+            }
+            rec.copy(aiSummary = summary.copy(completedActionIndices = updatedDone))
+        }
+    }
+
+    suspend fun trimRecording(
+        recordingId: String,
+        startMs: Long,
+        endMs: Long
+    ) {
+        val current = _recordings.value.find { it.id == recordingId } ?: return
+        val source = File(current.filePath)
+        val ext = source.extension.ifBlank { "m4a" }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val trimmedFile = File(recordingsDir, "trim_$stamp.$ext")
+
+        val newDuration = withContext(Dispatchers.IO) {
+            AudioTrimmer.trimAudio(source, trimmedFile, startMs, endMs)
+        }
+        val newPeaks = withContext(Dispatchers.IO) {
+            extractWaveformPeaks(trimmedFile)
+        }
+
+        updateRecording(recordingId) { rec ->
+            val shiftedBookmarks = rec.bookmarks.mapNotNull { marker ->
+                if (marker.timestampMs in startMs..endMs) {
+                    marker.copy(timestampMs = (marker.timestampMs - startMs).coerceIn(0L, newDuration))
+                } else null
+            }
+            val shiftedSegments = rec.segments.mapNotNull { seg ->
+                if (seg.endMs <= startMs || seg.startMs >= endMs) null
+                else seg.copy(
+                    startMs = (seg.startMs - startMs).coerceIn(0L, newDuration),
+                    endMs = (seg.endMs - startMs).coerceIn(0L, newDuration)
+                )
+            }
+            rec.copy(
+                filePath = trimmedFile.absolutePath,
+                durationMs = newDuration,
+                waveformPeaks = newPeaks,
+                bookmarks = shiftedBookmarks,
+                segments = shiftedSegments
+            )
+        }
+        withContext(Dispatchers.IO) {
+            runCatching { source.delete() }
+        }
+    }
+
     suspend fun addBookmarkToRecording(recordingId: String, timestampMs: Long, label: String) {
         updateRecording(recordingId) { rec ->
             val idx = rec.bookmarks.size + 1
@@ -281,5 +338,29 @@ object TranscriptExporter {
             }
         }
         return sb.toString().trim()
+    }
+
+    fun toSrt(recording: RecordingItem, cleanMode: Boolean = true): String {
+        if (recording.segments.isEmpty()) return ""
+        val sb = StringBuilder()
+        recording.segments.forEachIndexed { idx, seg ->
+            val start = formatSrtTime(seg.startMs)
+            val end = formatSrtTime(seg.endMs.coerceAtLeast(seg.startMs + 500L))
+            val text = if (cleanMode) seg.cleanText else seg.rawText
+            sb.appendLine(idx + 1)
+            sb.appendLine("$start --> $end")
+            sb.appendLine("${seg.speaker}: $text")
+            sb.appendLine()
+        }
+        return sb.toString().trim()
+    }
+
+    private fun formatSrtTime(ms: Long): String {
+        val safe = ms.coerceAtLeast(0L)
+        val hours = safe / 3_600_000L
+        val mins = (safe % 3_600_000L) / 60_000L
+        val secs = (safe % 60_000L) / 1_000L
+        val millis = safe % 1_000L
+        return "%02d:%02d:%02d,%03d".format(hours, mins, secs, millis)
     }
 }

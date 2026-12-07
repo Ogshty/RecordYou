@@ -20,6 +20,7 @@ data class PlayerState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val speed: Float = 1.0f,
+    val skipSilence: Boolean = false,
     val error: String? = null
 ) {
     val progress: Float
@@ -31,11 +32,19 @@ class AudioPlayerController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaPlayer: MediaPlayer? = null
     private var tickerJob: Job? = null
+    private var activePeaks: List<Float> = emptyList()
+    private var lastSkipJumpAtMs: Long = -1L
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
-    fun togglePlay(recordingId: String, filePath: String, fallbackDurationMs: Long) {
+    fun togglePlay(
+        recordingId: String,
+        filePath: String,
+        fallbackDurationMs: Long,
+        peaks: List<Float> = emptyList()
+    ) {
+        if (peaks.isNotEmpty()) activePeaks = peaks
         val current = _state.value
         if (current.activeRecordingId == recordingId && mediaPlayer != null) {
             if (current.isPlaying) pause() else resume()
@@ -44,9 +53,19 @@ class AudioPlayerController {
         startNewTrack(recordingId, filePath, fallbackDurationMs, startImmediately = true)
     }
 
-    fun prepareTrack(recordingId: String, filePath: String, fallbackDurationMs: Long) {
+    fun prepareTrack(
+        recordingId: String,
+        filePath: String,
+        fallbackDurationMs: Long,
+        peaks: List<Float> = emptyList()
+    ) {
+        if (peaks.isNotEmpty()) activePeaks = peaks
         if (_state.value.activeRecordingId == recordingId && mediaPlayer != null) return
         startNewTrack(recordingId, filePath, fallbackDurationMs, startImmediately = false)
+    }
+
+    fun toggleSkipSilence() {
+        _state.update { it.copy(skipSilence = !it.skipSilence) }
     }
 
     fun seekTo(positionMs: Long) {
@@ -101,6 +120,7 @@ class AudioPlayerController {
     fun stopAndReset() {
         tickerJob?.cancel()
         tickerJob = null
+        lastSkipJumpAtMs = -1L
         try {
             mediaPlayer?.stop()
         } catch (_: Exception) {
@@ -110,7 +130,10 @@ class AudioPlayerController {
         } catch (_: Exception) {
         }
         mediaPlayer = null
-        _state.value = PlayerState(speed = _state.value.speed)
+        _state.value = PlayerState(
+            speed = _state.value.speed,
+            skipSilence = _state.value.skipSilence
+        )
     }
 
     private fun startNewTrack(
@@ -120,6 +143,7 @@ class AudioPlayerController {
         startImmediately: Boolean
     ) {
         val speed = _state.value.speed
+        val skip = _state.value.skipSilence
         stopAndReset()
         try {
             val mp = MediaPlayer().apply {
@@ -141,6 +165,7 @@ class AudioPlayerController {
                 positionMs = 0L,
                 durationMs = realDuration,
                 speed = speed,
+                skipSilence = skip,
                 error = null
             )
             if (startImmediately) {
@@ -151,6 +176,7 @@ class AudioPlayerController {
                 activeRecordingId = recordingId,
                 durationMs = fallbackDurationMs,
                 speed = speed,
+                skipSilence = skip,
                 error = e.localizedMessage ?: "Не удалось открыть аудиофайл"
             )
         }
@@ -175,10 +201,19 @@ class AudioPlayerController {
                     false
                 }
                 if (playing) {
-                    val pos = try {
+                    var pos = try {
                         mp.currentPosition.toLong()
                     } catch (_: Exception) {
                         _state.value.positionMs
+                    }
+                    val dur = _state.value.durationMs
+                    if (_state.value.skipSilence && dur > 2000L && activePeaks.size >= 8) {
+                        val nextActive = findSkipTargetMs(pos, dur, activePeaks)
+                        if (nextActive != null && nextActive > pos + 450L && pos != lastSkipJumpAtMs) {
+                            lastSkipJumpAtMs = nextActive
+                            runCatching { mp.seekTo(nextActive.toInt()) }
+                            pos = nextActive
+                        }
                     }
                     _state.update { it.copy(positionMs = pos, isPlaying = true) }
                 } else if (_state.value.isPlaying) {
@@ -189,6 +224,31 @@ class AudioPlayerController {
                 }
                 delay(45L)
             }
+        }
+    }
+
+    companion object {
+        internal fun findSkipTargetMs(
+            positionMs: Long,
+            durationMs: Long,
+            peaks: List<Float>,
+            silenceThreshold: Float = 0.13f
+        ): Long? {
+            if (durationMs <= 0L || peaks.isEmpty()) return null
+            val idx = ((positionMs.toFloat() / durationMs.toFloat()) * peaks.size)
+                .toInt()
+                .coerceIn(0, peaks.lastIndex)
+            if (peaks[idx] >= silenceThreshold) return null
+            // Require at least 2 consecutive quiet bars before skipping so short pauses sound natural
+            if (idx + 1 >= peaks.size || peaks[idx + 1] >= silenceThreshold) return null
+
+            var nextIdx = idx + 1
+            while (nextIdx < peaks.size && peaks[nextIdx] < silenceThreshold) {
+                nextIdx++
+            }
+            if (nextIdx >= peaks.size) return null
+            val targetMs = ((nextIdx.toFloat() / peaks.size.toFloat()) * durationMs).toLong()
+            return targetMs.coerceIn(0L, durationMs)
         }
     }
 }

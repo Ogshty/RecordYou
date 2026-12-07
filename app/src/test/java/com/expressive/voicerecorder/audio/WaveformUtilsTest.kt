@@ -1,6 +1,7 @@
 package com.expressive.voicerecorder.audio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,5 +56,24 @@ class WaveformUtilsTest {
         )
         assertEquals(160, mono16k.size)
         assertEquals(1000, mono16k[0].toInt())
+    }
+
+    @Test
+    fun findSkipTargetMsSkipsConsecutiveSilenceAndIgnoresSingleDipAndTrailingSilence() {
+        // 10 bars over 10_000 ms (each bar = 1000 ms)
+        // idx:   0     1     2     3     4     5     6     7     8     9
+        val peaks = listOf(0.8f, 0.05f, 0.08f, 0.09f, 0.7f, 0.05f, 0.7f, 0.05f, 0.04f, 0.03f)
+
+        // Active loud bar -> returns null
+        assertNull(AudioPlayerController.findSkipTargetMs(positionMs = 200L, durationMs = 10_000L, peaks = peaks))
+
+        // Consecutive silence at idx 1..3 -> jumps to idx 4 (4000 ms)
+        assertEquals(4_000L, AudioPlayerController.findSkipTargetMs(positionMs = 1_200L, durationMs = 10_000L, peaks = peaks))
+
+        // Single-bar dip at idx 5 -> returns null so brief pauses stay natural
+        assertNull(AudioPlayerController.findSkipTargetMs(positionMs = 5_100L, durationMs = 10_000L, peaks = peaks))
+
+        // Trailing silence at idx 7..9 -> returns null (nothing left to jump to)
+        assertNull(AudioPlayerController.findSkipTargetMs(positionMs = 7_100L, durationMs = 10_000L, peaks = peaks))
     }
 }

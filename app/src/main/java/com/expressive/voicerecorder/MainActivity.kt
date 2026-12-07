@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.expressive.voicerecorder.audio.RecordQuickTileService
 import com.expressive.voicerecorder.ui.screens.AiSettingsSheet
 import com.expressive.voicerecorder.ui.screens.DetailScreen
 import com.expressive.voicerecorder.ui.screens.LibraryScreen
@@ -48,13 +49,22 @@ class MainActivity : ComponentActivity() {
 
     private val sharedViewModel: RecorderViewModel by viewModels()
 
+    private var pendingQuickRecord = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleIncomingAudioIntent(intent)
         setContent {
             ExpressiveVoiceRecorderTheme {
-                ExpressiveRecorderRoot(vm = sharedViewModel)
+                ExpressiveRecorderRoot(
+                    vm = sharedViewModel,
+                    consumeQuickRecord = {
+                        val flag = pendingQuickRecord
+                        pendingQuickRecord = false
+                        flag
+                    }
+                )
             }
         }
     }
@@ -67,6 +77,11 @@ class MainActivity : ComponentActivity() {
 
     @Suppress("DEPRECATION")
     private fun handleIncomingAudioIntent(intent: Intent?) {
+        if (intent?.action == RecordQuickTileService.ACTION_QUICK_RECORD) {
+            pendingQuickRecord = true
+            intent.action = null
+            return
+        }
         if (intent?.action != Intent.ACTION_SEND) return
         val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -82,13 +97,18 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ExpressiveRecorderRoot(vm: RecorderViewModel) {
+private fun ExpressiveRecorderRoot(
+    vm: RecorderViewModel,
+    consumeQuickRecord: () -> Boolean
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val screen by vm.currentScreen.collectAsState()
     val recordings by vm.filteredRecordings.collectAsState()
+    val availableTags by vm.availableTags.collectAsState()
+    val selectedTag by vm.selectedTag.collectAsState()
     val allRecordings by vm.allRecordings.collectAsState()
     val searchQuery by vm.searchQuery.collectAsState()
     val selectedFilter by vm.selectedFilter.collectAsState()
@@ -165,6 +185,12 @@ private fun ExpressiveRecorderRoot(vm: RecorderViewModel) {
     val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
+    LaunchedEffect(Unit) {
+        if (consumeQuickRecord() && !recorderState.isRecording) {
+            requestStartRecording()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = screen,
@@ -180,12 +206,15 @@ private fun ExpressiveRecorderRoot(vm: RecorderViewModel) {
                 is AppScreen.Library -> {
                     LibraryScreen(
                         recordings = recordings,
+                        availableTags = availableTags,
+                        selectedTag = selectedTag,
                         searchQuery = searchQuery,
                         selectedFilter = selectedFilter,
                         playerState = playerState,
                         aiSettings = aiSettings,
                         onSearchChange = vm::setSearchQuery,
                         onFilterChange = vm::setFilter,
+                        onSelectTag = vm::setSelectedTag,
                         onStartRecording = requestStartRecording,
                         onImportAudio = { importAudioLauncher.launch(arrayOf("audio/*")) },
                         onOpenDetail = vm::openDetail,
@@ -217,21 +246,26 @@ private fun ExpressiveRecorderRoot(vm: RecorderViewModel) {
                             playerState = playerState,
                             aiSettings = aiSettings,
                             qaState = qaState,
+                            initialHighlightQuery = searchQuery,
                             onBack = vm::navigateBackToLibrary,
                             onTogglePlay = { vm.togglePlay(item) },
+                            onToggleSkipSilence = vm::toggleSkipSilence,
                             onSeekTo = vm::seekTo,
                             onSeekBy = vm::seekBy,
                             onSpeedChange = vm::setPlaybackSpeed,
                             onToggleFavorite = { vm.toggleFavorite(item.id) },
                             onAddBookmark = { vm.addBookmarkAtCurrentPosition(item.id) },
                             onRename = { newTitle -> vm.renameRecording(item.id, newTitle) },
+                            onTrim = { startMs, endMs -> vm.trimRecording(item.id, startMs, endMs) },
                             onDelete = { vm.deleteRecording(item.id) },
                             onUpdateSegment = { segId, spk, txt, renameAll ->
                                 vm.updateSegment(item.id, segId, spk, txt, renameAll)
                             },
+                            onToggleActionItem = { idx -> vm.toggleActionItem(item.id, idx) },
                             onTranscribe = { override -> vm.transcribeRecording(item.id, override) },
                             onAskQuestion = { q -> vm.askQuestionAboutRecording(item.id, q) },
                             onBuildExportMarkdown = { clean -> vm.buildExportMarkdown(item, clean) },
+                            onBuildExportSrt = { clean -> vm.buildExportSrt(item, clean) },
                             onOpenAiSettings = vm::openSettingsSheet
                         )
                     }

@@ -70,6 +70,7 @@ import com.expressive.voicerecorder.AiDiagnosticsState
 import com.expressive.voicerecorder.ai.GeminiModelInfo
 import com.expressive.voicerecorder.model.AiProviderType
 import com.expressive.voicerecorder.model.AiSettings
+import com.expressive.voicerecorder.model.AudioQuality
 import com.expressive.voicerecorder.model.EditorialStyle
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -462,6 +463,25 @@ fun AiSettingsSheet(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Text(
+                                text = "Качество записи (AAC)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AudioQuality.entries.forEach { quality ->
+                                    FilterChip(
+                                        selected = draft.audioQuality == quality,
+                                        onClick = { draft = draft.copy(audioQuality = quality) },
+                                        label = { Text(quality.label) }
+                                    )
+                                }
+                            }
                             SwitchRow(
                                 title = "Убирать слова-паразиты",
                                 subtitle = "Очищает «э-э», «ну», «как бы», «типа»",

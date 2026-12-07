@@ -102,6 +102,61 @@ class AiTranscriptionParserTest {
     }
 
     @Test
+    fun exporterProducesValidSrtSubtitles() {
+        val parsed = AiTranscriptionParser.parseStructuredResponse(
+            rawContent = """
+                {
+                  "title": "Субтитры",
+                  "summary": "Тест SRT.",
+                  "actionItems": [],
+                  "tags": [],
+                  "segments": [
+                    {
+                      "speaker": "Анна",
+                      "startMs": 1000,
+                      "endMs": 3000,
+                      "rawText": "ну привет",
+                      "cleanText": "Привет!"
+                    },
+                    {
+                      "speaker": "Иван",
+                      "startMs": 62500,
+                      "endMs": 65250,
+                      "rawText": "как дела",
+                      "cleanText": "Как дела?"
+                    }
+                  ]
+                }
+            """.trimIndent(),
+            durationMs = 70_000L,
+            providerLabel = "Gemini"
+        )
+
+        val item = RecordingItem(
+            title = parsed.suggestedTitle,
+            filePath = "/tmp/srt.m4a",
+            durationMs = 70_000L,
+            createdAtEpochMs = 0L,
+            status = RecordingStatus.READY,
+            segments = parsed.segments,
+            aiSummary = parsed.summary
+        )
+
+        val srt = TranscriptExporter.toSrt(item, cleanMode = true)
+        val expected = """
+            1
+            00:00:01,000 --> 00:00:03,000
+            Анна: Привет!
+
+            2
+            00:01:02,500 --> 00:01:05,250
+            Иван: Как дела?
+        """.trimIndent().replace("\r\n", "\n")
+
+        assertEquals(expected, srt.replace("\r\n", "\n"))
+    }
+
+    @Test
     fun geminiModelsParserFiltersAndSortsNewestFirst() {
         val apiJson = """
             {

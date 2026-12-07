@@ -79,6 +79,9 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     private val _selectedFilter = MutableStateFlow(LibraryFilter.ALL)
     val selectedFilter: StateFlow<LibraryFilter> = _selectedFilter.asStateFlow()
 
+    private val _selectedTag = MutableStateFlow<String?>(null)
+    val selectedTag: StateFlow<String?> = _selectedTag.asStateFlow()
+
     private val _showSettingsSheet = MutableStateFlow(false)
     val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
 
@@ -96,11 +99,21 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     val aiSettings: StateFlow<AiSettings> = settingsRepository.settings
     val allRecordings: StateFlow<List<RecordingItem>> = repository.recordings
 
+    val availableTags: StateFlow<List<String>> = repository.recordings
+        .combine(_selectedTag) { items, _ ->
+            items.flatMap { it.aiSummary?.tags.orEmpty() }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val filteredRecordings: StateFlow<List<RecordingItem>> = combine(
         repository.recordings,
         _searchQuery,
-        _selectedFilter
-    ) { items, query, filter ->
+        _selectedFilter,
+        _selectedTag
+    ) { items, query, filter, tag ->
         val q = query.trim().lowercase()
         items.filter { item ->
             val matchesFilter = when (filter) {
@@ -109,6 +122,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
                 LibraryFilter.FAVORITES -> item.isFavorite
                 LibraryFilter.BOOKMARKS -> item.bookmarks.isNotEmpty()
             }
+            val matchesTag = tag == null || item.aiSummary?.tags?.any { it.equals(tag, ignoreCase = true) } == true
             val matchesQuery = q.isEmpty() ||
                 item.title.lowercase().contains(q) ||
                 item.aiSummary?.summary?.lowercase()?.contains(q) == true ||
@@ -116,7 +130,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
                 item.segments.any {
                     it.cleanText.lowercase().contains(q) || it.rawText.lowercase().contains(q)
                 }
-            matchesFilter && matchesQuery
+            matchesFilter && matchesTag && matchesQuery
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -135,6 +149,10 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
 
     fun setFilter(filter: LibraryFilter) {
         _selectedFilter.value = filter
+    }
+
+    fun setSelectedTag(tag: String?) {
+        _selectedTag.value = if (_selectedTag.value == tag) null else tag
     }
 
     fun openSettingsSheet() {
@@ -252,7 +270,8 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     fun startNewRecording() {
         playerController.stopAndReset()
         val file = repository.allocateRecordingFile()
-        val started = recorderController.startRecording(file)
+        val quality = settingsRepository.settings.value.audioQuality
+        val started = recorderController.startRecording(file, quality)
         if (started) {
             runCatching { RecordingForegroundService.start(getApplication()) }
             _currentScreen.value = AppScreen.Studio
@@ -309,7 +328,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
                 repository.importAudioFromUri(uri)
             }.onSuccess { item ->
                 repository.addRecording(item)
-                playerController.prepareTrack(item.id, item.filePath, item.durationMs)
+                playerController.prepareTrack(item.id, item.filePath, item.durationMs, item.waveformPeaks)
                 _currentScreen.value = AppScreen.Detail(item.id)
                 _snackbarMessage.value = "Аудио импортировано"
                 if (settingsRepository.settings.value.autoTranscribeAfterRecord) {
@@ -323,7 +342,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
 
     fun openDetail(recordingId: String) {
         val item = repository.recordings.value.find { it.id == recordingId } ?: return
-        playerController.prepareTrack(item.id, item.filePath, item.durationMs)
+        playerController.prepareTrack(item.id, item.filePath, item.durationMs, item.waveformPeaks)
         if (_qaState.value.recordingId != recordingId) {
             _qaState.value = TranscriptQaState(recordingId = recordingId)
         }
@@ -335,7 +354,11 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun togglePlay(item: RecordingItem) {
-        playerController.togglePlay(item.id, item.filePath, item.durationMs)
+        playerController.togglePlay(item.id, item.filePath, item.durationMs, item.waveformPeaks)
+    }
+
+    fun toggleSkipSilence() {
+        playerController.toggleSkipSilence()
     }
 
     fun seekTo(positionMs: Long) {
@@ -502,8 +525,36 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun toggleActionItem(recordingId: String, index: Int) {
+        viewModelScope.launch {
+            repository.toggleActionItem(recordingId, index)
+        }
+    }
+
+    fun trimRecording(recordingId: String, startMs: Long, endMs: Long) {
+        if (playerController.state.value.activeRecordingId == recordingId) {
+            playerController.stopAndReset()
+        }
+        viewModelScope.launch {
+            runCatching {
+                repository.trimRecording(recordingId, startMs, endMs)
+            }.onSuccess {
+                val updated = repository.recordings.value.find { it.id == recordingId }
+                if (updated != null) {
+                    playerController.prepareTrack(updated.id, updated.filePath, updated.durationMs, updated.waveformPeaks)
+                }
+                _snackbarMessage.value = "Аудио обрезано"
+            }.onFailure { err ->
+                _snackbarMessage.value = err.localizedMessage ?: "Не удалось обрезать этот формат"
+            }
+        }
+    }
+
     fun buildExportMarkdown(recording: RecordingItem, cleanMode: Boolean): String =
         TranscriptExporter.toMarkdown(recording, cleanMode)
+
+    fun buildExportSrt(recording: RecordingItem, cleanMode: Boolean): String =
+        TranscriptExporter.toSrt(recording, cleanMode)
 
     override fun onCleared() {
         playerController.stopAndReset()

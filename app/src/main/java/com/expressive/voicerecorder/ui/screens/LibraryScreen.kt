@@ -42,6 +42,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -80,12 +81,15 @@ import java.util.Locale
 @Composable
 fun LibraryScreen(
     recordings: List<RecordingItem>,
+    availableTags: List<String>,
+    selectedTag: String?,
     searchQuery: String,
     selectedFilter: LibraryFilter,
     playerState: PlayerState,
     aiSettings: AiSettings,
     onSearchChange: (String) -> Unit,
     onFilterChange: (LibraryFilter) -> Unit,
+    onSelectTag: (String?) -> Unit,
     onStartRecording: () -> Unit,
     onImportAudio: () -> Unit,
     onOpenDetail: (String) -> Unit,
@@ -230,11 +234,31 @@ fun LibraryScreen(
                 }
             }
 
+            if (availableTags.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    availableTags.forEach { tag ->
+                        FilterChip(
+                            selected = selectedTag.equals(tag, ignoreCase = true),
+                            onClick = { onSelectTag(tag) },
+                            label = { Text("#$tag") },
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
 
             if (recordings.isEmpty()) {
                 EmptyLibraryState(
-                    hasQuery = searchQuery.isNotBlank() || selectedFilter != LibraryFilter.ALL,
+                    hasQuery = searchQuery.isNotBlank() || selectedFilter != LibraryFilter.ALL || selectedTag != null,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(32.dp)
