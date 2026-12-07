@@ -1,0 +1,142 @@
+package com.expressive.voicerecorder.ai
+
+import com.expressive.voicerecorder.data.TranscriptExporter
+import com.expressive.voicerecorder.model.RecordingItem
+import com.expressive.voicerecorder.model.RecordingStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AiTranscriptionParserTest {
+
+    @Test
+    fun parsesFencedJsonAndClampsAndSortsSegments() {
+        val llmResponse = """
+            Вот результат обработки:
+            ```json
+            {
+              "title": "Планирование релиза",
+              "summary": "Обсудили сроки и дизайн Material 3 Expressive.",
+              "actionItems": ["Собрать APK", "Проверить микрофон"],
+              "tags": ["релиз", "дизайн"],
+              "segments": [
+                {
+                  "speaker": "Спикер 2",
+                  "startMs": 4000,
+                  "endMs": 15000,
+                  "rawText": "ну давай проверим",
+                  "cleanText": "Давайте проверим."
+                },
+                {
+                  "speaker": "Спикер 1",
+                  "startMs": -200,
+                  "endMs": 3900,
+                  "rawText": "э-э привет",
+                  "cleanText": "Привет!"
+                }
+              ]
+            }
+            ```
+        """.trimIndent()
+
+        val result = AiTranscriptionParser.parseStructuredResponse(
+            rawContent = llmResponse,
+            durationMs = 10_000L,
+            providerLabel = "Gemini"
+        )
+
+        assertEquals("Планирование релиза", result.suggestedTitle)
+        assertEquals(2, result.segments.size)
+        // Sorted by startMs and clamped to [0..10_000]
+        assertEquals("Спикер 1", result.segments[0].speaker)
+        assertEquals(0L, result.segments[0].startMs)
+        assertEquals("Привет!", result.segments[0].cleanText)
+
+        assertEquals("Спикер 2", result.segments[1].speaker)
+        assertEquals(10_000L, result.segments[1].endMs)
+        assertEquals(2, result.summary.actionItems.size)
+        assertEquals("Gemini", result.summary.providerUsed)
+    }
+
+    @Test
+    fun exporterProducesValidMarkdownForCleanAndRawModes() {
+        val parsed = AiTranscriptionParser.parseStructuredResponse(
+            rawContent = """
+                {
+                  "title": "Заметка",
+                  "summary": "Кратко о главном.",
+                  "actionItems": ["Сделать тест"],
+                  "tags": ["идея"],
+                  "segments": [
+                    {
+                      "speaker": "Спикер 1",
+                      "startMs": 1000,
+                      "endMs": 3000,
+                      "rawText": "ну типа тест",
+                      "cleanText": "Тестовая запись."
+                    }
+                  ]
+                }
+            """.trimIndent(),
+            durationMs = 4_000L,
+            providerLabel = "Демо"
+        )
+
+        val item = RecordingItem(
+            title = parsed.suggestedTitle,
+            filePath = "/tmp/a.m4a",
+            durationMs = 4_000L,
+            createdAtEpochMs = 0L,
+            status = RecordingStatus.READY,
+            segments = parsed.segments,
+            aiSummary = parsed.summary
+        )
+
+        val cleanMd = TranscriptExporter.toMarkdown(item, cleanMode = true)
+        assertTrue(cleanMd.contains("# Заметка"))
+        assertTrue(cleanMd.contains("- [ ] Сделать тест"))
+        assertTrue(cleanMd.contains("Тестовая запись."))
+
+        val rawMd = TranscriptExporter.toMarkdown(item, cleanMode = false)
+        assertTrue(rawMd.contains("ну типа тест"))
+    }
+
+    @Test
+    fun geminiModelsParserFiltersAndSortsNewestFirst() {
+        val apiJson = """
+            {
+              "models": [
+                {
+                  "name": "models/text-embedding-004",
+                  "displayName": "Text Embedding",
+                  "supportedGenerationMethods": ["embedContent"]
+                },
+                {
+                  "name": "models/gemini-2.0-flash",
+                  "displayName": "Gemini 2.0 Flash",
+                  "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                  "name": "models/gemini-3-flash-preview",
+                  "displayName": "Gemini 3 Flash Preview",
+                  "supportedGenerationMethods": ["generateContent"]
+                },
+                {
+                  "name": "models/gemini-2.5-pro",
+                  "displayName": "Gemini 2.5 Pro",
+                  "supportedGenerationMethods": ["generateContent"]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val (parsed, next) = GeminiTranscriptionClient.parseModelsPage(apiJson)
+        val sorted = GeminiTranscriptionClient.sortGeminiModels(parsed)
+
+        assertEquals(null, next)
+        assertEquals(3, sorted.size)
+        assertEquals("gemini-3-flash-preview", sorted[0].id)
+        assertEquals("gemini-2.5-pro", sorted[1].id)
+        assertEquals("gemini-2.0-flash", sorted[2].id)
+    }
+}
