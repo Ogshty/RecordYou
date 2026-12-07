@@ -14,7 +14,6 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import com.expressive.voicerecorder.model.AiSettings
-import com.expressive.voicerecorder.model.BookmarkMarker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -30,74 +29,37 @@ import kotlin.math.abs
 import kotlin.math.min
 
 /**
- * Completely offline on-device transcription pipeline:
- * 1) Decodes recorded M4A/AAC file via MediaExtractor + MediaCodec into 16kHz Mono PCM.
- * 2) Splits into natural pause-aligned chunks (<= 22s) and feeds each chunk via
- *    EXTRA_AUDIO_SOURCE into Android's On-Device SpeechRecognizer (API 33+).
- * 3) Refines raw text on-device using Gemini Nano (Pixel AICore) if available,
- *    with automatic fallback to LocalEditorialRefiner.
+ * Internal audio-to-text helper used exclusively when a cloud text LLM (e.g., DeepSeek or Gemma)
+ * cannot accept raw audio bytes directly.
  */
-class OnDeviceTranscriptionClient(
+internal class AudioSpeechExtractor(
     private val context: Context,
-    private val settings: AiSettings,
-    private val nanoRefiner: GeminiNanoRefiner = GeminiNanoRefiner()
-) : AiTranscriptionClient {
+    private val settings: AiSettings
+) {
 
-    override suspend fun transcribeAndRefine(
-        audioFile: File,
-        durationMs: Long,
-        bookmarks: List<BookmarkMarker>
-    ): AiTranscriptionResult {
-        val rawSegments = extractRawSegmentsOnDevice(audioFile)
-
-        if (rawSegments.isEmpty()) {
-            throw IllegalStateException("На записи не удалось распознать речь. Проверьте громкость или выберите Gemini.")
-        }
-
-        if (settings.useGeminiNanoOnDevice) {
-            val nanoResult = nanoRefiner.tryRefineTranscript(
-                rawSegments = rawSegments,
-                durationMs = durationMs,
-                bookmarks = bookmarks,
-                settings = settings
-            )
-            if (nanoResult != null && nanoResult.segments.isNotEmpty()) {
-                return nanoResult
-            }
-        }
-
-        return LocalEditorialRefiner.buildRefinedResult(
-            rawSegments = rawSegments,
-            bookmarks = bookmarks,
-            removeFillers = settings.removeFillers,
-            style = settings.editorialStyle,
-            providerLabel = "Android On-Device + Локальный редактор"
-        )
-    }
-
-    suspend fun extractRawSegmentsOnDevice(audioFile: File): List<Pair<LongRange, String>> {
+    suspend fun extractSegments(audioFile: File): List<Pair<LongRange, String>> {
         require(audioFile.exists()) { "Аудиофайл не найден" }
         require(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            "Локальная расшифровка аудиофайлов через системный движок требует Android 13+"
+            "Для текстовых моделей (DeepSeek / Gemma) требуется Android 13+"
         }
         val onDeviceOk = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         val systemSpeechOk = SpeechRecognizer.isRecognitionAvailable(context)
         require(onDeviceOk || systemSpeechOk) {
-            "Системное распознавание речи недоступно. Проверьте языковые пакеты Google в настройках Android или выберите Gemini."
+            "Системное распознавание речи недоступно для извлечения текста. Выберите мультимодальную модель Gemini."
         }
 
         val pcm16k = withContext(Dispatchers.IO) {
             PcmAudioTools.decodeFileTo16kMonoPcm(audioFile)
         }
-        Log.d("RecordYouAI", "Decoded PCM16k bytes=${pcm16k.size} file=${audioFile.name}")
+        Log.d(TAG, "Decoded PCM16k bytes=${pcm16k.size} file=${audioFile.name}")
         require(pcm16k.isNotEmpty()) { "Не удалось декодировать аудиодорожку в PCM" }
 
         val chunks = PcmAudioTools.splitIntoChunks(pcm16k)
         val rawSegments = mutableListOf<Pair<LongRange, String>>()
 
         for ((idx, chunk) in chunks.withIndex()) {
-            val recognized = recognizeChunkOnDevice(chunk.pcmBytes, useOnDevice = onDeviceOk)
-            Log.d("RecordYouAI", "OnDevice chunk[$idx] ${chunk.startMs}..${chunk.endMs}ms -> '$recognized'")
+            val recognized = recognizeChunk(chunk.pcmBytes, useOnDevice = onDeviceOk)
+            Log.d(TAG, "Speech chunk[$idx] ${chunk.startMs}..${chunk.endMs}ms -> '$recognized'")
             if (recognized.isNotBlank()) {
                 rawSegments.add((chunk.startMs..chunk.endMs) to recognized)
             }
@@ -105,16 +67,15 @@ class OnDeviceTranscriptionClient(
         return rawSegments
     }
 
-    private suspend fun recognizeChunkOnDevice(pcmBytes: ByteArray, useOnDevice: Boolean): String =
+    private suspend fun recognizeChunk(pcmBytes: ByteArray, useOnDevice: Boolean): String =
         withContext(Dispatchers.Main.immediate) {
             val pipe = ParcelFileDescriptor.createPipe()
             val readEnd = pipe[0]
             val writeEnd = pipe[1]
 
-            // Feed PCM bytes in background at paced speed (~1.6x real-time) so SODA buffer never overflows
             val feederJob = launch(Dispatchers.IO) {
                 ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { out ->
-                    val frameSize = 640 // 20ms of 16kHz 16-bit mono
+                    val frameSize = 640
                     var offset = 0
                     while (offset < pcmBytes.size) {
                         val len = min(frameSize, pcmBytes.size - offset)
@@ -157,7 +118,6 @@ class OnDeviceTranscriptionClient(
                                 .orEmpty()
                             if (partial.isNotBlank()) {
                                 lastPartial = partial
-                                Log.d("RecordYouAI", "OnDevice partial='$partial'")
                             }
                         }
                         override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -166,7 +126,6 @@ class OnDeviceTranscriptionClient(
                             if (finished) return
                             finished = true
                             val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-                            Log.d("RecordYouAI", "OnDevice final list=$list lastPartial='$lastPartial'")
                             val text = list.firstOrNull { it.isNotBlank() }.orEmpty().ifBlank { lastPartial }
                             cleanup()
                             if (cont.isActive) cont.resume(text)
@@ -175,7 +134,7 @@ class OnDeviceTranscriptionClient(
                         override fun onError(error: Int) {
                             if (finished) return
                             finished = true
-                            Log.w("RecordYouAI", "OnDevice error=$error lastPartial='$lastPartial'")
+                            Log.w(TAG, "Speech error=$error lastPartial='$lastPartial'")
                             cleanup()
                             if (lastPartial.isNotBlank()) {
                                 if (cont.isActive) cont.resume(lastPartial)
@@ -185,7 +144,7 @@ class OnDeviceTranscriptionClient(
                                 if (cont.isActive) cont.resume("")
                             } else if (cont.isActive) {
                                 cont.resumeWithException(
-                                    IllegalStateException("Ошибка офлайн-распознавания (код $error). Проверьте языковой пакет на устройстве.")
+                                    IllegalStateException("Ошибка распознавания речи (код $error).")
                                 )
                             }
                         }
@@ -215,15 +174,19 @@ class OnDeviceTranscriptionClient(
                 runCatching { writeEnd.close() }
             }
         }
+
+    companion object {
+        private const val TAG = "RecordYouAI"
+    }
 }
 
-data class PcmChunk(
+internal data class PcmChunk(
     val startMs: Long,
     val endMs: Long,
     val pcmBytes: ByteArray
 )
 
-object PcmAudioTools {
+internal object PcmAudioTools {
 
     fun decodeFileTo16kMonoPcm(audioFile: File): ByteArray {
         val extractor = MediaExtractor()
@@ -358,12 +321,8 @@ object PcmAudioTools {
         return resampled
     }
 
-    /**
-     * Splits 16kHz 16-bit mono PCM into natural chunks of 12..22 seconds by picking
-     * the quietest 100ms window near the end of each segment.
-     */
     internal fun splitIntoChunks(pcm16kBytes: ByteArray): List<PcmChunk> {
-        val bytesPerSecond = 32000 // 16000 Hz * 2 bytes
+        val bytesPerSecond = 32000
         val minChunkBytes = 12 * bytesPerSecond
         val maxChunkBytes = 22 * bytesPerSecond
         if (pcm16kBytes.size <= maxChunkBytes) {
@@ -395,7 +354,7 @@ object PcmAudioTools {
     }
 
     private fun findQuietestOffset(bytes: ByteArray, searchStart: Int, searchEnd: Int): Int {
-        val windowBytes = 3200 // 100ms
+        val windowBytes = 3200
         var bestPos = searchEnd
         var bestEnergy = Long.MAX_VALUE
         var pos = (searchStart / 2) * 2

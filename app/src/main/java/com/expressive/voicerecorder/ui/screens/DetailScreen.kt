@@ -231,49 +231,21 @@ fun DetailScreen(
                             onDismissRequest = { splitMenuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Gemini Cloud (мультимодальный ИИ)") },
+                                text = { Text("Google Gemini") },
                                 onClick = {
                                     splitMenuExpanded = false
                                     onTranscribe(AiProviderType.GEMINI)
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("DeepSeek API (речь + редактура)") },
+                                text = { Text("DeepSeek API") },
                                 onClick = {
                                     splitMenuExpanded = false
                                     onTranscribe(AiProviderType.DEEPSEEK)
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Локально на телефоне (Офлайн + Nano)") },
-                                onClick = {
-                                    splitMenuExpanded = false
-                                    onTranscribe(AiProviderType.ON_DEVICE)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Локальный ПК (Whisper + Ollama)") },
-                                onClick = {
-                                    splitMenuExpanded = false
-                                    onTranscribe(AiProviderType.LOCAL_SERVER)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("OpenAI Whisper + Редактор") },
-                                onClick = {
-                                    splitMenuExpanded = false
-                                    onTranscribe(AiProviderType.OPENAI)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Демо-расшифровка (без ключа)") },
-                                onClick = {
-                                    splitMenuExpanded = false
-                                    onTranscribe(AiProviderType.DEMO)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Настройки ИИ и локальных моделей...") },
+                                text = { Text("Настройки ИИ...") },
                                 onClick = {
                                     splitMenuExpanded = false
                                     onOpenAiSettings()

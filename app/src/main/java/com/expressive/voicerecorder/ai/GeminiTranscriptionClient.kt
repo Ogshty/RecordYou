@@ -90,7 +90,7 @@ class GeminiTranscriptionClient(
                         if (cachedOnDeviceLines == null) {
                             val ctx = context
                                 ?: throw IllegalStateException("Модель $model не поддерживает прямое аудио без контекста устройства")
-                            val segs = OnDeviceTranscriptionClient(ctx, settings).extractRawSegmentsOnDevice(audioFile)
+                            val segs = AudioSpeechExtractor(ctx, settings).extractSegments(audioFile)
                             if (segs.isEmpty()) {
                                 throw IllegalStateException("На записи не удалось распознать речь для текстовой модели $model")
                             }
@@ -133,7 +133,7 @@ class GeminiTranscriptionClient(
                             httpErr.message.contains("unsupported", ignoreCase = true))
                     ) {
                         runCatching {
-                            val segs = OnDeviceTranscriptionClient(context, settings).extractRawSegmentsOnDevice(audioFile)
+                            val segs = AudioSpeechExtractor(context, settings).extractSegments(audioFile)
                             if (segs.isNotEmpty()) {
                                 cachedOnDeviceLines = segs.joinToString("\n") { (r, t) -> "[${r.first}..${r.last} мс] $t" }
                             }
@@ -345,7 +345,7 @@ class GeminiTranscriptionClient(
                 lowerId == "gemini-2.5-flash-lite" -> "⚡ Быстрая · высокий лимит" to true
                 lowerId == "gemini-2.5-pro" -> "◆ Максимум качества" to true
                 lowerId == "gemini-2.0-flash" -> "✓ Стабильный резерв" to true
-                lowerId.startsWith("gemma") -> "Текст · речь с телефона" to false
+                lowerId.startsWith("gemma") -> "Текстовая модель" to false
                 else -> null to false
             }
         }

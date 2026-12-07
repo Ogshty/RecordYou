@@ -146,7 +146,7 @@ class AiTranscriptionParserTest {
         assertEquals("gemini-2.0-flash", sorted[1].id)
         assertEquals("gemini-3-flash-preview", sorted[2].id)
         assertEquals("gemma-3-27b-it", sorted[3].id)
-        assertEquals("Текст · речь с телефона", sorted[3].badge)
+        assertEquals("Текстовая модель", sorted[3].badge)
     }
 
     @Test

@@ -143,11 +143,8 @@ class AiSettingsRepository(context: Context) {
     }
 
     fun save(newSettings: AiSettings) {
-        val normalized = if (newSettings.provider != AiProviderType.DEMO && newSettings.apiKey.isBlank()) {
-            newSettings
-        } else newSettings
-        _settings.value = normalized
-        prefs.edit().putString("ai_settings_json", json.encodeToString(normalized)).apply()
+        _settings.value = newSettings
+        prefs.edit().putString("ai_settings_json", json.encodeToString(newSettings)).apply()
     }
 }
 

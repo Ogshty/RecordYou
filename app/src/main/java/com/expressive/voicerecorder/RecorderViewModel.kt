@@ -1,21 +1,13 @@
 package com.expressive.voicerecorder
 
 import android.app.Application
-import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.expressive.voicerecorder.ai.AiTranscriptionClient
 import com.expressive.voicerecorder.ai.DeepSeekTranscriptionClient
-import com.expressive.voicerecorder.ai.DemoTranscriptionClient
 import com.expressive.voicerecorder.ai.GeminiModelInfo
-import com.expressive.voicerecorder.ai.GeminiNanoAvailability
-import com.expressive.voicerecorder.ai.GeminiNanoRefiner
 import com.expressive.voicerecorder.ai.GeminiTranscriptionClient
-import com.expressive.voicerecorder.ai.LocalServerTranscriptionClient
-import com.expressive.voicerecorder.ai.NanoDownloadProgress
-import com.expressive.voicerecorder.ai.OnDeviceTranscriptionClient
-import com.expressive.voicerecorder.ai.OpenAiTranscriptionClient
 import com.expressive.voicerecorder.audio.AudioPlayerController
 import com.expressive.voicerecorder.audio.AudioRecorderController
 import com.expressive.voicerecorder.audio.PlayerState
@@ -58,11 +50,7 @@ data class AiDiagnosticsState(
     val statusMessage: String? = null,
     val isSuccess: Boolean = false,
     val geminiModels: List<GeminiModelInfo> = emptyList(),
-    val deepSeekModels: List<GeminiModelInfo> = emptyList(),
-    val onDeviceSpeechAvailable: Boolean = false,
-    val nanoAvailability: GeminiNanoAvailability = GeminiNanoAvailability.UNAVAILABLE,
-    val isDownloadingNano: Boolean = false,
-    val nanoDownloadInfo: String? = null
+    val deepSeekModels: List<GeminiModelInfo> = emptyList()
 )
 
 class RecorderViewModel(application: Application) : AndroidViewModel(application) {
@@ -71,7 +59,6 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     private val settingsRepository = AiSettingsRepository(application)
     private val recorderController = AudioRecorderController(application)
     private val playerController = AudioPlayerController()
-    private val nanoRefiner = GeminiNanoRefiner()
 
     private val _currentScreen = MutableStateFlow<AppScreen>(AppScreen.Library)
     val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
@@ -136,7 +123,6 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
 
     fun openSettingsSheet() {
         _showSettingsSheet.value = true
-        refreshOnDeviceDiagnostics()
         val current = settingsRepository.settings.value
         if (current.provider == AiProviderType.GEMINI &&
             current.apiKey.isNotBlank() &&
@@ -163,69 +149,6 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
 
     fun clearDiagnosticsMessage() {
         _aiDiagnostics.update { it.copy(statusMessage = null) }
-    }
-
-    fun refreshOnDeviceDiagnostics() {
-        viewModelScope.launch {
-            val speechOk = runCatching {
-                SpeechRecognizer.isOnDeviceRecognitionAvailable(getApplication())
-            }.getOrDefault(false)
-            val nanoStatus = nanoRefiner.checkAvailability()
-            _aiDiagnostics.update {
-                it.copy(
-                    onDeviceSpeechAvailable = speechOk,
-                    nanoAvailability = nanoStatus
-                )
-            }
-        }
-    }
-
-    fun downloadGeminiNano() {
-        if (_aiDiagnostics.value.isDownloadingNano) return
-        viewModelScope.launch {
-            _aiDiagnostics.update {
-                it.copy(isDownloadingNano = true, nanoDownloadInfo = "Запуск загрузки Gemini Nano...")
-            }
-            nanoRefiner.downloadModel().collect { progress ->
-                when (progress) {
-                    is NanoDownloadProgress.Started -> {
-                        _aiDiagnostics.update {
-                            it.copy(isDownloadingNano = true, nanoDownloadInfo = "Скачивание модели AICore...")
-                        }
-                    }
-                    is NanoDownloadProgress.Progress -> {
-                        val mb = progress.bytesDownloaded / (1024.0 * 1024.0)
-                        _aiDiagnostics.update {
-                            it.copy(
-                                isDownloadingNano = true,
-                                nanoDownloadInfo = "Загружено %.1f МБ...".format(mb)
-                            )
-                        }
-                    }
-                    is NanoDownloadProgress.Completed -> {
-                        _aiDiagnostics.update {
-                            it.copy(
-                                isDownloadingNano = false,
-                                nanoAvailability = GeminiNanoAvailability.AVAILABLE,
-                                nanoDownloadInfo = "Gemini Nano готова к работе!",
-                                statusMessage = "Gemini Nano загружена на устройство",
-                                isSuccess = true
-                            )
-                        }
-                    }
-                    is NanoDownloadProgress.Failed -> {
-                        _aiDiagnostics.update {
-                            it.copy(
-                                isDownloadingNano = false,
-                                nanoDownloadInfo = progress.reason,
-                                statusMessage = progress.reason,
-                                isSuccess = false
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 
     fun testGeminiConnection(draft: AiSettings) {
@@ -301,20 +224,6 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
                             isSuccess = if (silent) prev.isSuccess else false
                         )
                     }
-                )
-            }
-        }
-    }
-
-    fun testLocalServerConnection(draft: AiSettings) {
-        viewModelScope.launch {
-            _aiDiagnostics.update { it.copy(isChecking = true, statusMessage = null) }
-            val result = LocalServerTranscriptionClient(draft).verifyConnection()
-            _aiDiagnostics.update {
-                it.copy(
-                    isChecking = false,
-                    statusMessage = result.getOrElse { err -> err.localizedMessage ?: "Сервер недоступен" },
-                    isSuccess = result.isSuccess
                 )
             }
         }
@@ -462,10 +371,6 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         val client: AiTranscriptionClient = when (effectiveSettings.provider) {
             AiProviderType.GEMINI -> GeminiTranscriptionClient(effectiveSettings, getApplication())
             AiProviderType.DEEPSEEK -> DeepSeekTranscriptionClient(getApplication(), effectiveSettings)
-            AiProviderType.ON_DEVICE -> OnDeviceTranscriptionClient(getApplication(), effectiveSettings, nanoRefiner)
-            AiProviderType.LOCAL_SERVER -> LocalServerTranscriptionClient(effectiveSettings)
-            AiProviderType.OPENAI -> OpenAiTranscriptionClient(effectiveSettings)
-            AiProviderType.DEMO -> DemoTranscriptionClient()
         }
 
         viewModelScope.launch {

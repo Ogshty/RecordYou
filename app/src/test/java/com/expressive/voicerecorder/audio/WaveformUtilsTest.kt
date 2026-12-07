@@ -40,4 +40,20 @@ class WaveformUtilsTest {
         assertEquals("1:01:05", WaveformUtils.formatDurationMs(3_665_000L))
         assertEquals("00:12.4", WaveformUtils.formatStopwatchMs(12_450L))
     }
+
+    @Test
+    fun pcmResamplerDownmixesStereoTo16kMono() {
+        val sourceFrames = 480
+        val stereoShorts = ShortArray(sourceFrames * 2) { 1000 }
+        val bytes = ByteArray(stereoShorts.size * 2)
+        java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer().put(stereoShorts)
+
+        val mono16k = com.expressive.voicerecorder.ai.PcmAudioTools.downmixAndResampleTo16k(
+            rawPcmBytes = bytes,
+            sourceSampleRate = 48000,
+            sourceChannels = 2
+        )
+        assertEquals(160, mono16k.size)
+        assertEquals(1000, mono16k[0].toInt())
+    }
 }

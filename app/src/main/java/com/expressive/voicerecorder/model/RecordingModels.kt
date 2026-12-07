@@ -59,11 +59,7 @@ data class RecordingItem(
 @Serializable
 enum class AiProviderType(val shortTitle: String) {
     GEMINI("Gemini"),
-    DEEPSEEK("DeepSeek"),
-    ON_DEVICE("На устройстве"),
-    LOCAL_SERVER("Локальный ПК"),
-    OPENAI("OpenAI"),
-    DEMO("Демо")
+    DEEPSEEK("DeepSeek")
 }
 
 @Serializable
@@ -83,26 +79,12 @@ enum class EditorialStyle(val title: String, val description: String) {
 }
 
 @Serializable
-enum class LocalAsrBackend(val title: String) {
-    OPENAI_COMPATIBLE("Faster-Whisper / Speaches (/v1/audio/transcriptions)"),
-    WHISPER_CPP("Whisper.cpp Server (/inference)")
-}
-
-@Serializable
 data class AiSettings(
     val provider: AiProviderType = AiProviderType.GEMINI,
     val apiKey: String = "",
     val geminiModel: String = "gemini-2.5-flash",
     val deepSeekApiKey: String = "",
     val deepSeekModel: String = "deepseek-chat",
-    val openAiModel: String = "gpt-4o-mini",
-    val openAiBaseUrl: String = "https://api.openai.com/v1",
-    val localAsrUrl: String = "http://192.168.1.100:8000",
-    val localAsrBackend: LocalAsrBackend = LocalAsrBackend.OPENAI_COMPATIBLE,
-    val localAsrModel: String = "Systran/faster-whisper-medium",
-    val localLlmUrl: String = "http://192.168.1.100:11434",
-    val localLlmModel: String = "qwen2.5:7b",
-    val useGeminiNanoOnDevice: Boolean = true,
     val editorialStyle: EditorialStyle = EditorialStyle.CLEAN,
     val language: String = "ru",
     val removeFillers: Boolean = true,

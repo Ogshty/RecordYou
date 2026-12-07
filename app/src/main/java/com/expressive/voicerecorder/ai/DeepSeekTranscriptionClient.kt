@@ -41,8 +41,8 @@ class DeepSeekTranscriptionClient(
         val apiKey = settings.deepSeekApiKey.trim()
         require(apiKey.isNotBlank()) { "Укажите DeepSeek API Key в настройках облака" }
 
-        val onDeviceExtractor = OnDeviceTranscriptionClient(context, settings)
-        val rawSegments = onDeviceExtractor.extractRawSegmentsOnDevice(audioFile)
+        val extractor = AudioSpeechExtractor(context, settings)
+        val rawSegments = extractor.extractSegments(audioFile)
         if (rawSegments.isEmpty()) {
             throw IllegalStateException("На записи не удалось распознать речь. Попробуйте сказать громче или выберите Gemini.")
         }
