@@ -60,10 +60,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import com.expressive.voicerecorder.AiDiagnosticsState
 import com.expressive.voicerecorder.ai.GeminiNanoAvailability
@@ -253,6 +259,17 @@ fun AiSettingsSheet(
                                     Text(if (isDeepSeek) "sk-..." else "Вставьте ключ из Google AI Studio")
                                 },
                                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                                supportingText = {
+                                    ApiKeyHelpLink(
+                                        prefix = "Нет ключа? ",
+                                        linkLabel = if (isDeepSeek) "DeepSeek Platform ↗" else "Google AI Studio ↗",
+                                        url = if (isDeepSeek) {
+                                            "https://platform.deepseek.com/api_keys"
+                                        } else {
+                                            "https://aistudio.google.com/apikey"
+                                        }
+                                    )
+                                },
                                 trailingIcon = {
                                     IconButton(onClick = { showKey = !showKey }) {
                                         Icon(
@@ -480,6 +497,13 @@ fun AiSettingsSheet(
                                         singleLine = true,
                                         label = { Text("OpenAI API Key") },
                                         visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                                        supportingText = {
+                                            ApiKeyHelpLink(
+                                                prefix = "Нет ключа? ",
+                                                linkLabel = "OpenAI Platform ↗",
+                                                url = "https://platform.openai.com/api-keys"
+                                            )
+                                        },
                                         trailingIcon = {
                                             IconButton(onClick = { showKey = !showKey }) {
                                                 Icon(
@@ -932,4 +956,36 @@ private fun SwitchRow(
         Spacer(modifier = Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
+}
+
+@Composable
+private fun ApiKeyHelpLink(
+    prefix: String,
+    linkLabel: String,
+    url: String
+) {
+    val linkColor = MaterialTheme.colorScheme.primary
+    val annotated = remember(prefix, linkLabel, url, linkColor) {
+        buildAnnotatedString {
+            append(prefix)
+            withLink(
+                LinkAnnotation.Url(
+                    url = url,
+                    styles = TextLinkStyles(
+                        style = SpanStyle(
+                            color = linkColor.copy(alpha = 0.88f),
+                            textDecoration = TextDecoration.Underline
+                        )
+                    )
+                )
+            ) {
+                append(linkLabel)
+            }
+        }
+    }
+    Text(
+        text = annotated,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
