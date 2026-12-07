@@ -54,7 +54,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -367,13 +366,52 @@ fun DetailScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = WaveformUtils.formatDurationMs(currentPos),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleSkipSilence()
+                            },
+                            shape = CircleShape,
+                            color = if (playerState.skipSilence) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FastForward,
+                                    contentDescription = "Пропуск тишины",
+                                    modifier = Modifier.size(13.dp),
+                                    tint = if (playerState.skipSilence) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Без пауз",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (playerState.skipSilence) {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
                         Text(
                             text = WaveformUtils.formatDurationMs(totalDuration),
                             style = MaterialTheme.typography.labelSmall,
@@ -385,18 +423,22 @@ fun DetailScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onAddBookmark()
-                        }) {
-                            Icon(
-                                imageVector = Icons.Filled.BookmarkAdd,
-                                contentDescription = "Добавить метку",
-                                tint = MaterialTheme.colorScheme.tertiary
-                            )
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            IconButton(onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onAddBookmark()
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Filled.BookmarkAdd,
+                                    contentDescription = "Добавить метку",
+                                    tint = MaterialTheme.colorScheme.tertiary
+                                )
+                            }
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -424,24 +466,10 @@ fun DetailScreen(
                             }
                         }
 
-                        // Speed cycler & Skip Silence controls
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            FilterChip(
-                                selected = playerState.skipSilence,
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onToggleSkipSilence()
-                                },
-                                label = { Text("Паузы", style = MaterialTheme.typography.labelSmall) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Filled.FastForward,
-                                        contentDescription = "Пропуск тишины",
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                },
-                                shape = RoundedCornerShape(14.dp)
-                            )
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
                             TextButton(
                                 onClick = {
                                     val next = when (playerState.speed) {
