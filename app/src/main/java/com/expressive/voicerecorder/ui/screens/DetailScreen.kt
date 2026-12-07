@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircleOutline
@@ -44,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -52,6 +54,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -71,10 +74,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.expressive.voicerecorder.TranscriptQaState
 import com.expressive.voicerecorder.audio.PlayerState
 import com.expressive.voicerecorder.audio.WaveformUtils
 import com.expressive.voicerecorder.model.AiProviderType
@@ -96,6 +102,7 @@ fun DetailScreen(
     recording: RecordingItem,
     playerState: PlayerState,
     aiSettings: AiSettings,
+    qaState: TranscriptQaState,
     onBack: () -> Unit,
     onTogglePlay: () -> Unit,
     onSeekTo: (Long) -> Unit,
@@ -105,14 +112,16 @@ fun DetailScreen(
     onAddBookmark: () -> Unit,
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
-    onUpdateSegment: (segmentId: String, speaker: String, cleanText: String) -> Unit,
+    onUpdateSegment: (segmentId: String, speaker: String, cleanText: String, renameAllMatching: Boolean) -> Unit,
     onTranscribe: (AiProviderType?) -> Unit,
+    onAskQuestion: (String) -> Unit,
     onBuildExportMarkdown: (cleanMode: Boolean) -> String,
     onOpenAiSettings: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     var selectedTab by remember { mutableStateOf(DetailTab.CLEAN) }
     var splitMenuExpanded by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -306,7 +315,10 @@ fun DetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        IconButton(onClick = onAddBookmark) {
+                        IconButton(onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onAddBookmark()
+                        }) {
                             Icon(
                                 imageVector = Icons.Filled.BookmarkAdd,
                                 contentDescription = "Добавить метку",
@@ -320,7 +332,10 @@ fun DetailScreen(
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             FilledIconButton(
-                                onClick = onTogglePlay,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onTogglePlay()
+                                },
                                 modifier = Modifier.size(52.dp),
                                 shape = if (isThisPlaying) RoundedCornerShape(18.dp) else CircleShape
                             ) {
@@ -548,6 +563,14 @@ fun DetailScreen(
                                     }
                                 }
                             }
+
+                            item {
+                                TranscriptQaCard(
+                                    qaState = if (qaState.recordingId == recording.id) qaState else TranscriptQaState(),
+                                    providerName = aiSettings.provider.shortTitle,
+                                    onAsk = onAskQuestion
+                                )
+                            }
                         }
                     }
                 }
@@ -575,7 +598,10 @@ fun DetailScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(22.dp))
-                                    .clickable { onSeekTo(seg.startMs) },
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSeekTo(seg.startMs)
+                                    },
                                 shape = RoundedCornerShape(22.dp),
                                 color = segBg
                             ) {
@@ -662,6 +688,7 @@ fun DetailScreen(
     editingSegment?.let { seg ->
         var speakerDraft by remember(seg.id) { mutableStateOf(seg.speaker) }
         var textDraft by remember(seg.id) { mutableStateOf(seg.cleanText) }
+        var renameAllMatching by remember(seg.id) { mutableStateOf(true) }
         AlertDialog(
             onDismissRequest = { editingSegment = null },
             title = { Text("Редактировать реплику") },
@@ -673,6 +700,21 @@ fun DetailScreen(
                         singleLine = true,
                         label = { Text("Спикер") }
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { renameAllMatching = !renameAllMatching },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = renameAllMatching,
+                            onCheckedChange = { renameAllMatching = it }
+                        )
+                        Text(
+                            text = "Заменить имя во всех репликах этого спикера",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                     OutlinedTextField(
                         value = textDraft,
                         onValueChange = { textDraft = it },
@@ -684,7 +726,7 @@ fun DetailScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    onUpdateSegment(seg.id, speakerDraft, textDraft)
+                    onUpdateSegment(seg.id, speakerDraft, textDraft, renameAllMatching)
                     editingSegment = null
                 }) { Text("Применить") }
             },
@@ -692,5 +734,97 @@ fun DetailScreen(
                 TextButton(onClick = { editingSegment = null }) { Text("Отмена") }
             }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TranscriptQaCard(
+    qaState: TranscriptQaState,
+    providerName: String,
+    onAsk: (String) -> Unit
+) {
+    var questionDraft by remember { mutableStateOf("") }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Спросить у записи ($providerName)",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "Главные тезисы",
+                    "Даты, сроки и суммы",
+                    "Напиши письмо по итогам"
+                ).forEach { prompt ->
+                    AssistChip(
+                        onClick = {
+                            questionDraft = prompt
+                            onAsk(prompt)
+                        },
+                        label = { Text(prompt) },
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = questionDraft,
+                onValueChange = { questionDraft = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Задайте вопрос по расшифровке") },
+                trailingIcon = {
+                    if (qaState.isLoading) {
+                        LoadingIndicator(modifier = Modifier.size(22.dp))
+                    } else {
+                        IconButton(
+                            onClick = {
+                                if (questionDraft.isNotBlank()) onAsk(questionDraft)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Спросить"
+                            )
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(18.dp)
+            )
+
+            if (!qaState.answer.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                ) {
+                    Text(
+                        text = qaState.answer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            } else if (!qaState.error.isNullOrBlank()) {
+                Text(
+                    text = qaState.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
     }
 }

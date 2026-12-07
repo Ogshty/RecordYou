@@ -114,6 +114,54 @@ class DeepSeekTranscriptionClient(
         )
     }
 
+    suspend fun askAboutTranscript(
+        transcriptText: String,
+        question: String
+    ): String = withContext(Dispatchers.IO) {
+        val apiKey = settings.deepSeekApiKey.trim()
+        require(apiKey.isNotBlank()) { "Укажите DeepSeek API Key в настройках" }
+        require(transcriptText.isNotBlank()) { "Сначала выполните расшифровку записи" }
+
+        val model = settings.deepSeekModel.trim().ifBlank { "deepseek-chat" }
+        val isReasoner = model.contains("reasoner", ignoreCase = true)
+        val payload = buildJsonObject {
+            put("model", JsonPrimitive(model))
+            if (!isReasoner) put("temperature", JsonPrimitive(0.3))
+            put("max_tokens", JsonPrimitive(2048))
+            put("messages", buildJsonArray {
+                add(buildJsonObject {
+                    put("role", JsonPrimitive("system"))
+                    put("content", JsonPrimitive("Ты — умный ассистент диктофона RecordYou. Отвечай кратко, точно и структурированно на русском языке, опираясь на текст расшифровки."))
+                })
+                add(buildJsonObject {
+                    put("role", JsonPrimitive("user"))
+                    put("content", JsonPrimitive("Текст записи:\n$transcriptText\n\nВопрос: $question"))
+                })
+            })
+        }
+
+        val request = Request.Builder()
+            .url("https://api.deepseek.com/chat/completions")
+            .header("Authorization", "Bearer $apiKey")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        val bodyStr = httpClient.newCall(request).execute().use { resp ->
+            val str = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("DeepSeek API ошибка (${resp.code}): ${extractError(str)}")
+            }
+            str
+        }
+        val root = json.parseToJsonElement(bodyStr).jsonObject
+        root["choices"]?.jsonArray?.firstOrNull()
+            ?.jsonObject?.get("message")
+            ?.jsonObject?.get("content")
+            ?.jsonPrimitive?.content
+            ?.trim()
+            ?: throw IllegalStateException("Пустой ответ от DeepSeek API")
+    }
+
     suspend fun fetchAvailableModels(): Result<List<GeminiModelInfo>> = withContext(Dispatchers.IO) {
         runCatching {
             val apiKey = settings.deepSeekApiKey.trim()

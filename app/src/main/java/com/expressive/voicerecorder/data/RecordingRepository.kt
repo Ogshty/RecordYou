@@ -1,28 +1,31 @@
 package com.expressive.voicerecorder.data
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.OpenableColumns
+import com.expressive.voicerecorder.ai.PcmAudioTools
 import com.expressive.voicerecorder.audio.WaveformUtils
-import com.expressive.voicerecorder.model.AiProviderType
 import com.expressive.voicerecorder.model.AiSettings
-import com.expressive.voicerecorder.model.AiSummary
 import com.expressive.voicerecorder.model.BookmarkMarker
 import com.expressive.voicerecorder.model.RecordingItem
 import com.expressive.voicerecorder.model.RecordingStatus
-import com.expressive.voicerecorder.model.TranscriptSegment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.sqrt
 
 class RecordingRepository(private val context: Context) {
 
@@ -60,6 +63,90 @@ class RecordingRepository(private val context: Context) {
         return File(recordingsDir, "rec_$stamp.m4a")
     }
 
+    suspend fun importAudioFromUri(uri: Uri): RecordingItem = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        var displayName: String? = null
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) displayName = cursor.getString(idx)
+            }
+        }
+        val mime = resolver.getType(uri).orEmpty().lowercase()
+        val ext = displayName?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.isNotBlank() }
+            ?: when {
+                mime.contains("ogg") || mime.contains("opus") -> "ogg"
+                mime.contains("mpeg") || mime.contains("mp3") -> "mp3"
+                mime.contains("wav") -> "wav"
+                mime.contains("webm") -> "webm"
+                mime.contains("flac") -> "flac"
+                else -> "m4a"
+            }
+
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val destFile = File(recordingsDir, "imp_$stamp.$ext")
+        resolver.openInputStream(uri)?.use { input ->
+            destFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        } ?: throw IllegalStateException("Не удалось открыть выбранный аудиофайл")
+
+        val durationMs = extractDurationMs(destFile).coerceAtLeast(1000L)
+        val peaks = extractWaveformPeaks(destFile)
+        val cleanTitle = displayName
+            ?.substringBeforeLast('.')
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: "Импорт · ${SimpleDateFormat("d MMM, HH:mm", Locale.forLanguageTag("ru")).format(Date())}"
+
+        RecordingItem(
+            title = cleanTitle,
+            filePath = destFile.absolutePath,
+            durationMs = durationMs,
+            createdAtEpochMs = System.currentTimeMillis(),
+            status = RecordingStatus.RAW,
+            waveformPeaks = peaks
+        )
+    }
+
+    private fun extractDurationMs(file: File): Long {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } catch (_: Exception) {
+            0L
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun extractWaveformPeaks(file: File): List<Float> {
+        return runCatching {
+            val pcmBytes = PcmAudioTools.decodeFileTo16kMonoPcm(file)
+            if (pcmBytes.size < 64) return@runCatching List(72) { 0.35f }
+            val shortCount = pcmBytes.size / 2
+            val shorts = ShortArray(shortCount)
+            ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(shorts)
+
+            val bars = 72
+            val step = (shortCount / bars).coerceAtLeast(1)
+            List(bars) { bar ->
+                val start = bar * step
+                val end = ((bar + 1) * step).coerceAtMost(shortCount)
+                var sumSq = 0.0
+                for (i in start until end) {
+                    val v = shorts[i].toDouble()
+                    sumSq += v * v
+                }
+                val rms = sqrt(sumSq / (end - start).coerceAtLeast(1)).toInt()
+                WaveformUtils.normalizeMediaRecorderAmplitude(rms)
+            }
+        }.getOrElse {
+            List(72) { idx -> (0.22f + 0.35f * kotlin.math.abs(kotlin.math.sin(idx * 0.45))).toFloat() }
+        }
+    }
+
     suspend fun addRecording(item: RecordingItem) {
         updateAndPersist { list ->
             listOf(item) + list.filterNot { it.id == item.id }
@@ -88,17 +175,27 @@ class RecordingRepository(private val context: Context) {
         recordingId: String,
         segmentId: String,
         newSpeaker: String,
-        newCleanText: String
+        newCleanText: String,
+        renameAllMatchingSpeakers: Boolean = false
     ) {
         updateRecording(recordingId) { rec ->
+            val targetSeg = rec.segments.find { it.id == segmentId }
+            val oldSpeaker = targetSeg?.speaker
+            val trimmedSpeaker = newSpeaker.trim().ifBlank { oldSpeaker ?: "Спикер 1" }
+            val trimmedText = newCleanText.trim()
+
             rec.copy(
                 segments = rec.segments.map { seg ->
-                    if (seg.id == segmentId) {
-                        seg.copy(
-                            speaker = newSpeaker.trim().ifBlank { seg.speaker },
-                            cleanText = newCleanText.trim().ifBlank { seg.cleanText }
+                    when {
+                        seg.id == segmentId -> seg.copy(
+                            speaker = trimmedSpeaker,
+                            cleanText = trimmedText.ifBlank { seg.cleanText }
                         )
-                    } else seg
+                        renameAllMatchingSpeakers && oldSpeaker != null && seg.speaker == oldSpeaker -> {
+                            seg.copy(speaker = trimmedSpeaker)
+                        }
+                        else -> seg
+                    }
                 }
             )
         }

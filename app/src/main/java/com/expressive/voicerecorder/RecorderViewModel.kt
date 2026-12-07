@@ -1,6 +1,7 @@
 package com.expressive.voicerecorder
 
 import android.app.Application
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,9 +10,10 @@ import com.expressive.voicerecorder.ai.DeepSeekTranscriptionClient
 import com.expressive.voicerecorder.ai.GeminiModelInfo
 import com.expressive.voicerecorder.ai.GeminiTranscriptionClient
 import com.expressive.voicerecorder.audio.AudioPlayerController
-import com.expressive.voicerecorder.audio.AudioRecorderController
 import com.expressive.voicerecorder.audio.PlayerState
+import com.expressive.voicerecorder.audio.RecorderEngineHolder
 import com.expressive.voicerecorder.audio.RecorderState
+import com.expressive.voicerecorder.audio.RecordingForegroundService
 import com.expressive.voicerecorder.data.AiSettingsRepository
 import com.expressive.voicerecorder.data.RecordingRepository
 import com.expressive.voicerecorder.data.TranscriptExporter
@@ -53,11 +55,19 @@ data class AiDiagnosticsState(
     val deepSeekModels: List<GeminiModelInfo> = emptyList()
 )
 
+data class TranscriptQaState(
+    val recordingId: String? = null,
+    val isLoading: Boolean = false,
+    val question: String = "",
+    val answer: String? = null,
+    val error: String? = null
+)
+
 class RecorderViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = RecordingRepository(application)
     private val settingsRepository = AiSettingsRepository(application)
-    private val recorderController = AudioRecorderController(application)
+    private val recorderController = RecorderEngineHolder.get(application)
     private val playerController = AudioPlayerController()
 
     private val _currentScreen = MutableStateFlow<AppScreen>(AppScreen.Library)
@@ -77,6 +87,9 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
 
     private val _aiDiagnostics = MutableStateFlow(AiDiagnosticsState())
     val aiDiagnostics: StateFlow<AiDiagnosticsState> = _aiDiagnostics.asStateFlow()
+
+    private val _qaState = MutableStateFlow(TranscriptQaState())
+    val qaState: StateFlow<TranscriptQaState> = _qaState.asStateFlow()
 
     val recorderState: StateFlow<RecorderState> = recorderController.state
     val playerState: StateFlow<PlayerState> = playerController.state
@@ -110,6 +123,9 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch {
             repository.loadInitial()
+            if (recorderController.state.value.isRecording) {
+                _currentScreen.value = AppScreen.Studio
+            }
         }
     }
 
@@ -238,6 +254,7 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         val file = repository.allocateRecordingFile()
         val started = recorderController.startRecording(file)
         if (started) {
+            runCatching { RecordingForegroundService.start(getApplication()) }
             _currentScreen.value = AppScreen.Studio
         } else {
             _snackbarMessage.value = recorderController.state.value.error ?: "Не удалось начать запись"
@@ -254,11 +271,14 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
 
     fun cancelStudioRecording() {
         recorderController.cancelRecording()
+        runCatching { RecordingForegroundService.stop(getApplication()) }
         _currentScreen.value = AppScreen.Library
     }
 
     fun finishAndSaveRecording(autoTranscribe: Boolean = false) {
-        val finished = recorderController.finishRecording() ?: run {
+        val finished = recorderController.finishRecording()
+        runCatching { RecordingForegroundService.stop(getApplication()) }
+        if (finished == null) {
             _currentScreen.value = AppScreen.Library
             return
         }
@@ -282,9 +302,31 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun importAudioUri(uri: Uri) {
+        playerController.stopAndReset()
+        viewModelScope.launch {
+            runCatching {
+                repository.importAudioFromUri(uri)
+            }.onSuccess { item ->
+                repository.addRecording(item)
+                playerController.prepareTrack(item.id, item.filePath, item.durationMs)
+                _currentScreen.value = AppScreen.Detail(item.id)
+                _snackbarMessage.value = "Аудио импортировано"
+                if (settingsRepository.settings.value.autoTranscribeAfterRecord) {
+                    transcribeRecording(item.id)
+                }
+            }.onFailure { err ->
+                _snackbarMessage.value = err.localizedMessage ?: "Не удалось импортировать аудио"
+            }
+        }
+    }
+
     fun openDetail(recordingId: String) {
         val item = repository.recordings.value.find { it.id == recordingId } ?: return
         playerController.prepareTrack(item.id, item.filePath, item.durationMs)
+        if (_qaState.value.recordingId != recordingId) {
+            _qaState.value = TranscriptQaState(recordingId = recordingId)
+        }
         _currentScreen.value = AppScreen.Detail(recordingId)
     }
 
@@ -336,10 +378,17 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         recordingId: String,
         segmentId: String,
         newSpeaker: String,
-        newCleanText: String
+        newCleanText: String,
+        renameAllMatchingSpeakers: Boolean = true
     ) {
         viewModelScope.launch {
-            repository.updateSegmentText(recordingId, segmentId, newSpeaker, newCleanText)
+            repository.updateSegmentText(
+                recordingId = recordingId,
+                segmentId = segmentId,
+                newSpeaker = newSpeaker,
+                newCleanText = newCleanText,
+                renameAllMatchingSpeakers = renameAllMatchingSpeakers
+            )
         }
     }
 
@@ -411,11 +460,52 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun askQuestionAboutRecording(recordingId: String, question: String) {
+        val q = question.trim()
+        if (q.isEmpty()) return
+        val item = repository.recordings.value.find { it.id == recordingId } ?: return
+        val transcript = item.segments.joinToString("\n") { "${it.speaker}: ${it.cleanText}" }
+        if (transcript.isBlank()) {
+            _snackbarMessage.value = "Сначала расшифруйте запись"
+            return
+        }
+
+        val currentSettings = settingsRepository.settings.value
+        viewModelScope.launch {
+            _qaState.value = TranscriptQaState(
+                recordingId = recordingId,
+                isLoading = true,
+                question = q
+            )
+            runCatching {
+                when (currentSettings.provider) {
+                    AiProviderType.GEMINI -> GeminiTranscriptionClient(currentSettings, getApplication())
+                        .askAboutTranscript(transcript, q)
+                    AiProviderType.DEEPSEEK -> DeepSeekTranscriptionClient(getApplication(), currentSettings)
+                        .askAboutTranscript(transcript, q)
+                }
+            }.onSuccess { ans ->
+                _qaState.value = TranscriptQaState(
+                    recordingId = recordingId,
+                    isLoading = false,
+                    question = q,
+                    answer = ans
+                )
+            }.onFailure { err ->
+                _qaState.value = TranscriptQaState(
+                    recordingId = recordingId,
+                    isLoading = false,
+                    question = q,
+                    error = err.localizedMessage ?: "Не удалось получить ответ"
+                )
+            }
+        }
+    }
+
     fun buildExportMarkdown(recording: RecordingItem, cleanMode: Boolean): String =
         TranscriptExporter.toMarkdown(recording, cleanMode)
 
     override fun onCleared() {
-        recorderController.release()
         playerController.stopAndReset()
         super.onCleared()
     }

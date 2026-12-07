@@ -42,6 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.expressive.voicerecorder.audio.RecorderState
@@ -62,6 +64,7 @@ fun RecordingStudioScreen(
         onFinish(false)
     }
 
+    val haptics = LocalHapticFeedback.current
     val isActive = state.isRecording && !state.isPaused
 
     val badgeColor by animateColorAsState(
@@ -231,7 +234,10 @@ fun RecordingStudioScreen(
                     expanded = true,
                     colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()
                 ) {
-                    IconButton(onClick = onAddBookmark) {
+                    IconButton(onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onAddBookmark()
+                    }) {
                         Icon(
                             imageVector = Icons.Filled.BookmarkAdd,
                             contentDescription = "Поставить метку"
@@ -241,7 +247,10 @@ fun RecordingStudioScreen(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     FilledIconButton(
-                        onClick = onTogglePauseResume,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onTogglePauseResume()
+                        },
                         modifier = Modifier.size(56.dp),
                         shape = if (isActive) RoundedCornerShape(18.dp) else CircleShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
@@ -259,7 +268,10 @@ fun RecordingStudioScreen(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     FilledIconButton(
-                        onClick = { onFinish(false) },
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onFinish(false)
+                        },
                         modifier = Modifier.size(48.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = MaterialTheme.colorScheme.tertiary,

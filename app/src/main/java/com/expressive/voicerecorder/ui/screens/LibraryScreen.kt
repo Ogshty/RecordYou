@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Clear
@@ -56,6 +57,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,16 +87,22 @@ fun LibraryScreen(
     onSearchChange: (String) -> Unit,
     onFilterChange: (LibraryFilter) -> Unit,
     onStartRecording: () -> Unit,
+    onImportAudio: () -> Unit,
     onOpenDetail: (String) -> Unit,
     onTogglePlay: (RecordingItem) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = onStartRecording,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onStartRecording()
+                },
                 shape = RoundedCornerShape(24.dp),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -139,24 +148,32 @@ fun LibraryScreen(
                     )
                 }
 
-                AssistChip(
-                    onClick = onOpenSettings,
-                    label = {
-                        Text(
-                            text = aiSettings.provider.shortTitle,
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    },
-                    leadingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onImportAudio) {
                         Icon(
-                            imageVector = Icons.Filled.AutoAwesome,
-                            contentDescription = "Настройки ИИ",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.tertiary
+                            imageVector = Icons.Filled.AudioFile,
+                            contentDescription = "Импортировать аудио"
                         )
-                    },
-                    shape = RoundedCornerShape(16.dp)
-                )
+                    }
+                    AssistChip(
+                        onClick = onOpenSettings,
+                        label = {
+                            Text(
+                                text = aiSettings.provider.shortTitle,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = "Настройки ИИ",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.tertiary
+                            )
+                        },
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                }
             }
 
             // Search bar (searches titles, tags, summary & transcript text)

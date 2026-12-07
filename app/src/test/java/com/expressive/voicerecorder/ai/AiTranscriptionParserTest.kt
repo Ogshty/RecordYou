@@ -166,4 +166,26 @@ class AiTranscriptionParserTest {
         assertEquals("DeepSeek Chat (V3)", parsed[0].displayName)
         assertEquals("deepseek-reasoner", parsed[1].id)
     }
+
+    @Test
+    fun resolvesAudioMimeTypesAndParsesFilesApiMetadata() {
+        assertEquals("audio/ogg", GeminiTranscriptionClient.resolveAudioMimeType("voice.ogg"))
+        assertEquals("audio/ogg", GeminiTranscriptionClient.resolveAudioMimeType("msg.OPUS"))
+        assertEquals("audio/mp3", GeminiTranscriptionClient.resolveAudioMimeType("podcast.mp3"))
+        assertEquals("audio/wav", GeminiTranscriptionClient.resolveAudioMimeType("raw.wav"))
+        assertEquals("audio/mp4", GeminiTranscriptionClient.resolveAudioMimeType("rec.m4a"))
+
+        val filesJson = """
+            {
+              "file": {
+                "name": "files/abc123",
+                "uri": "https://generativelanguage.googleapis.com/v1beta/files/abc123",
+                "state": "PROCESSING"
+              }
+            }
+        """.trimIndent()
+        val meta = GeminiTranscriptionClient.parseUploadedFileMetadata(filesJson)
+        assertEquals("https://generativelanguage.googleapis.com/v1beta/files/abc123", meta.uri)
+        assertEquals("PROCESSING", meta.state)
+    }
 }

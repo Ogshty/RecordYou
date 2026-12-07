@@ -38,8 +38,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -277,6 +279,7 @@ fun WavyAudioScrubber(
 ) {
     val safeProgress = progress.coerceIn(0f, 1f)
     val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
 
     val amplitude by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
@@ -291,11 +294,14 @@ fun WavyAudioScrubber(
             .pointerInput(durationMs) {
                 detectTapGestures { offset ->
                     val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSeekFraction(frac)
                 }
             }
             .pointerInput(durationMs) {
-                detectHorizontalDragGestures { change, _ ->
+                detectHorizontalDragGestures(
+                    onDragStart = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                ) { change, _ ->
                     change.consume()
                     val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
                     onSeekFraction(frac)
