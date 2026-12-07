@@ -107,10 +107,7 @@ private fun ExpressiveRecorderRoot(
 
     val screen by vm.currentScreen.collectAsState()
     val recordings by vm.filteredRecordings.collectAsState()
-    val availableTags by vm.availableTags.collectAsState()
-    val selectedTag by vm.selectedTag.collectAsState()
     val allRecordings by vm.allRecordings.collectAsState()
-    val searchQuery by vm.searchQuery.collectAsState()
     val selectedFilter by vm.selectedFilter.collectAsState()
     val recorderState by vm.recorderState.collectAsState()
     val playerState by vm.playerState.collectAsState()
@@ -206,15 +203,10 @@ private fun ExpressiveRecorderRoot(
                 is AppScreen.Library -> {
                     LibraryScreen(
                         recordings = recordings,
-                        availableTags = availableTags,
-                        selectedTag = selectedTag,
-                        searchQuery = searchQuery,
                         selectedFilter = selectedFilter,
                         playerState = playerState,
                         aiSettings = aiSettings,
-                        onSearchChange = vm::setSearchQuery,
                         onFilterChange = vm::setFilter,
-                        onSelectTag = vm::setSelectedTag,
                         onStartRecording = requestStartRecording,
                         onImportAudio = { importAudioLauncher.launch(arrayOf("audio/*")) },
                         onOpenDetail = vm::openDetail,
@@ -246,7 +238,6 @@ private fun ExpressiveRecorderRoot(
                             playerState = playerState,
                             aiSettings = aiSettings,
                             qaState = qaState,
-                            initialHighlightQuery = searchQuery,
                             onBack = vm::navigateBackToLibrary,
                             onTogglePlay = { vm.togglePlay(item) },
                             onToggleSkipSilence = vm::toggleSkipSilence,

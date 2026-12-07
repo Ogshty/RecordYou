@@ -1,0 +1,77 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft Material 3 Expressive tonal squircle halo inside safe zone -->
+    <path
+        android:fillColor="#1EFFFFFF"
+        android:pathData="M54,24C72.5,24 84,35.5 84,54C84,72.5 72.5,84 54,84C35.5,84 24,72.5 24,54C24,35.5 35.5,24 54,24Z" />
+
+    <!-- Left soundwave bars -->
+    <path
+        android:pathData="M30,47L30,53"
+        android:strokeColor="#B8A6FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.8" />
+    <path
+        android:pathData="M37,43.5L37,56.5"
+        android:strokeColor="#DFD4FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.8" />
+
+    <!-- Right soundwave bars -->
+    <path
+        android:pathData="M71,43.5L71,56.5"
+        android:strokeColor="#DFD4FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.8" />
+    <path
+        android:pathData="M78,47L78,53"
+        android:strokeColor="#B8A6FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.8" />
+
+    <!-- Sculpted M3 Studio Microphone Capsule -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,35C57.314,35 60,37.686 60,41L60,53C60,56.314 57.314,59 54,59C50.686,59 48,56.314 48,53L48,41C48,37.686 50.686,35 54,35Z" />
+
+    <!-- Cradle arc, stem, and base -->
+    <path
+        android:pathData="M43,52L43,53A11,11 0 0,0 65,53L65,52"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6" />
+    <path
+        android:pathData="M54,64L54,72"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6" />
+    <path
+        android:pathData="M47.5,72L60.5,72"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.6" />
+
+    <!-- Expressive AI Sparkle accent -->
+    <path android:pathData="M72,27.5Q72,35 79.5,35Q72,35 72,42.5Q72,35 64.5,35Q72,35 72,27.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="79"
+                android:endY="42"
+                android:startX="65"
+                android:startY="28"
+                android:type="linear">
+                <item
+                    android:color="#FFFFC4D1"
+                    android:offset="0" />
+                <item
+                    android:color="#FFFF5C80"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

@@ -1,8 +1,5 @@
 package com.expressive.voicerecorder.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,22 +24,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -51,16 +42,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,15 +73,10 @@ import java.util.Locale
 @Composable
 fun LibraryScreen(
     recordings: List<RecordingItem>,
-    availableTags: List<String>,
-    selectedTag: String?,
-    searchQuery: String,
     selectedFilter: LibraryFilter,
     playerState: PlayerState,
     aiSettings: AiSettings,
-    onSearchChange: (String) -> Unit,
     onFilterChange: (LibraryFilter) -> Unit,
-    onSelectTag: (String?) -> Unit,
     onStartRecording: () -> Unit,
     onImportAudio: () -> Unit,
     onOpenDetail: (String) -> Unit,
@@ -104,7 +85,6 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    var tagMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -187,113 +167,6 @@ fun LibraryScreen(
                 }
             }
 
-            // Search bar (searches titles, tags, summary & transcript text)
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                placeholder = { Text("Поиск по записям и расшифровкам...") },
-                leadingIcon = {
-                    Icon(Icons.Filled.Search, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty() || availableTags.isNotEmpty()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(end = 6.dp)
-                        ) {
-                            AnimatedVisibility(
-                                visible = searchQuery.isNotEmpty(),
-                                enter = fadeIn(),
-                                exit = fadeOut()
-                            ) {
-                                IconButton(onClick = { onSearchChange("") }) {
-                                    Icon(Icons.Filled.Clear, contentDescription = "Очистить")
-                                }
-                            }
-                            if (availableTags.isNotEmpty()) {
-                                Box {
-                                    if (selectedTag != null) {
-                                        Surface(
-                                            onClick = { tagMenuExpanded = true },
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.secondaryContainer
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = "#$selectedTag",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        IconButton(onClick = { tagMenuExpanded = true }) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Tag,
-                                                contentDescription = "Фильтр по тегу",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-
-                                    DropdownMenu(
-                                        expanded = tagMenuExpanded,
-                                        onDismissRequest = { tagMenuExpanded = false }
-                                    ) {
-                                        if (selectedTag != null) {
-                                            DropdownMenuItem(
-                                                text = { Text("Все теги") },
-                                                onClick = {
-                                                    tagMenuExpanded = false
-                                                    onSelectTag(null)
-                                                }
-                                            )
-                                        }
-                                        availableTags.forEach { tag ->
-                                            val isSelected = selectedTag.equals(tag, ignoreCase = true)
-                                            DropdownMenuItem(
-                                                text = { Text("#$tag") },
-                                                trailingIcon = if (isSelected) {
-                                                    {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Check,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                    }
-                                                } else null,
-                                                onClick = {
-                                                    tagMenuExpanded = false
-                                                    onSelectTag(tag)
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                )
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
             // Material 3 Expressive ButtonGroup with natural-width items (no clipped labels)
             Box(
                 modifier = Modifier
@@ -318,7 +191,7 @@ fun LibraryScreen(
 
             if (recordings.isEmpty()) {
                 EmptyLibraryState(
-                    hasQuery = searchQuery.isNotBlank() || selectedFilter != LibraryFilter.ALL || selectedTag != null,
+                    hasFilter = selectedFilter != LibraryFilter.ALL,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(32.dp)
@@ -342,7 +215,6 @@ fun LibraryScreen(
                             item = item,
                             isPlaying = isThisPlaying,
                             playbackProgress = progress,
-                            searchQuery = searchQuery,
                             onClick = { onOpenDetail(item.id) },
                             onTogglePlay = { onTogglePlay(item) },
                             onToggleFavorite = { onToggleFavorite(item.id) }
@@ -360,7 +232,6 @@ private fun RecordingExpressiveCard(
     item: RecordingItem,
     isPlaying: Boolean,
     playbackProgress: Float?,
-    searchQuery: String,
     onClick: () -> Unit,
     onTogglePlay: () -> Unit,
     onToggleFavorite: () -> Unit
@@ -465,16 +336,10 @@ private fun RecordingExpressiveCard(
             )
 
             // Preview snippet of smart transcript or status pill
-            val previewSnippet = remember(item, searchQuery) {
-                val q = searchQuery.trim().lowercase()
+            val previewSnippet = remember(item) {
                 when {
                     item.status == RecordingStatus.TRANSCRIBING ->
                         "ИИ расшифровывает и редактирует текст..."
-                    q.isNotEmpty() -> {
-                        item.segments.firstOrNull {
-                            it.cleanText.lowercase().contains(q)
-                        }?.cleanText ?: item.aiSummary?.summary
-                    }
                     item.aiSummary?.summary?.isNotBlank() == true -> item.aiSummary.summary
                     item.segments.isNotEmpty() -> item.segments.first().cleanText
                     else -> null
@@ -517,7 +382,7 @@ private fun RecordingExpressiveCard(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun EmptyLibraryState(
-    hasQuery: Boolean,
+    hasFilter: Boolean,
     modifier: Modifier = Modifier
 ) {
     val badgeShape = remember { NormalizedPolygonShape(MaterialShapes.Cookie9Sided) }
@@ -542,15 +407,15 @@ private fun EmptyLibraryState(
         }
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = if (hasQuery) "Ничего не найдено" else "Пока нет записей",
+            text = if (hasFilter) "Нет записей по фильтру" else "Пока нет записей",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = if (hasQuery) {
-                "Попробуйте изменить поисковый запрос или сбросить фильтр."
+            text = if (hasFilter) {
+                "Попробуйте переключить фильтр выше."
             } else {
                 "Нажмите «Записать», чтобы создать голосовую заметку и получить грамотную расшифровку с ИИ."
             },

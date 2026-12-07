@@ -313,9 +313,6 @@ object TranscriptExporter {
             if (summary.providerUsed.isNotBlank()) {
                 sb.appendLine("- ИИ-движок: ${summary.providerUsed}")
             }
-            if (summary.tags.isNotEmpty()) {
-                sb.appendLine("- Теги: ${summary.tags.joinToString(", ") { "#$it" }}")
-            }
             sb.appendLine()
             if (summary.summary.isNotBlank()) {
                 sb.appendLine("## Краткое резюме")

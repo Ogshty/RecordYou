@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,7 +69,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,8 +79,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,7 +109,6 @@ fun DetailScreen(
     playerState: PlayerState,
     aiSettings: AiSettings,
     qaState: TranscriptQaState,
-    initialHighlightQuery: String = "",
     onBack: () -> Unit,
     onTogglePlay: () -> Unit,
     onToggleSkipSilence: () -> Unit,
@@ -711,23 +706,8 @@ fun DetailScreen(
 
                 else -> {
                     val isCleanMode = selectedTab == DetailTab.CLEAN
-                    val listState = rememberLazyListState()
-                    val highlightQuery = initialHighlightQuery.trim()
-
-                    LaunchedEffect(recording.id, highlightQuery) {
-                        if (highlightQuery.isNotEmpty() && recording.segments.isNotEmpty()) {
-                            val idx = recording.segments.indexOfFirst { seg ->
-                                seg.cleanText.contains(highlightQuery, ignoreCase = true) ||
-                                    seg.rawText.contains(highlightQuery, ignoreCase = true)
-                            }
-                            if (idx >= 0) {
-                                listState.animateScrollToItem(idx)
-                            }
-                        }
-                    }
 
                     LazyColumn(
-                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -735,13 +715,11 @@ fun DetailScreen(
                         items(recording.segments, key = { it.id }) { seg ->
                             val isActiveSeg = currentPos in seg.startMs..seg.endMs
                             val segText = if (isCleanMode) seg.cleanText else seg.rawText
-                            val matchesSearch = highlightQuery.isNotEmpty() &&
-                                segText.contains(highlightQuery, ignoreCase = true)
                             val segBg by animateColorAsState(
-                                targetValue = when {
-                                    isActiveSeg -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-                                    matchesSearch -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
-                                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                targetValue = if (isActiveSeg) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
                                 },
                                 animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                                 label = "segmentHighlight"
@@ -782,37 +760,11 @@ fun DetailScreen(
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    val highlightBg = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)
-                                    val annotatedBody = remember(segText, highlightQuery, highlightBg) {
-                                        if (highlightQuery.isEmpty()) null
-                                        else buildAnnotatedString {
-                                            append(segText)
-                                            var startIdx = 0
-                                            while (true) {
-                                                val found = segText.indexOf(highlightQuery, startIdx, ignoreCase = true)
-                                                if (found < 0) break
-                                                addStyle(
-                                                    SpanStyle(background = highlightBg, fontWeight = FontWeight.SemiBold),
-                                                    found,
-                                                    found + highlightQuery.length
-                                                )
-                                                startIdx = found + highlightQuery.length
-                                            }
-                                        }
-                                    }
-                                    if (annotatedBody != null) {
-                                        Text(
-                                            text = annotatedBody,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    } else {
-                                        Text(
-                                            text = segText,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
+                                    Text(
+                                        text = segText,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             }
                         }

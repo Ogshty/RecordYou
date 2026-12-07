@@ -73,14 +73,8 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     private val _currentScreen = MutableStateFlow<AppScreen>(AppScreen.Library)
     val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
 
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
-
     private val _selectedFilter = MutableStateFlow(LibraryFilter.ALL)
     val selectedFilter: StateFlow<LibraryFilter> = _selectedFilter.asStateFlow()
-
-    private val _selectedTag = MutableStateFlow<String?>(null)
-    val selectedTag: StateFlow<String?> = _selectedTag.asStateFlow()
 
     private val _showSettingsSheet = MutableStateFlow(false)
     val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
@@ -99,38 +93,17 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
     val aiSettings: StateFlow<AiSettings> = settingsRepository.settings
     val allRecordings: StateFlow<List<RecordingItem>> = repository.recordings
 
-    val availableTags: StateFlow<List<String>> = repository.recordings
-        .combine(_selectedTag) { items, _ ->
-            items.flatMap { it.aiSummary?.tags.orEmpty() }
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .distinct()
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     val filteredRecordings: StateFlow<List<RecordingItem>> = combine(
         repository.recordings,
-        _searchQuery,
-        _selectedFilter,
-        _selectedTag
-    ) { items, query, filter, tag ->
-        val q = query.trim().lowercase()
+        _selectedFilter
+    ) { items, filter ->
         items.filter { item ->
-            val matchesFilter = when (filter) {
+            when (filter) {
                 LibraryFilter.ALL -> true
                 LibraryFilter.TRANSCRIBED -> item.status == RecordingStatus.READY && item.segments.isNotEmpty()
                 LibraryFilter.FAVORITES -> item.isFavorite
                 LibraryFilter.BOOKMARKS -> item.bookmarks.isNotEmpty()
             }
-            val matchesTag = tag == null || item.aiSummary?.tags?.any { it.equals(tag, ignoreCase = true) } == true
-            val matchesQuery = q.isEmpty() ||
-                item.title.lowercase().contains(q) ||
-                item.aiSummary?.summary?.lowercase()?.contains(q) == true ||
-                item.aiSummary?.tags?.any { it.lowercase().contains(q) } == true ||
-                item.segments.any {
-                    it.cleanText.lowercase().contains(q) || it.rawText.lowercase().contains(q)
-                }
-            matchesFilter && matchesTag && matchesQuery
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -143,16 +116,8 @@ class RecorderViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setSearchQuery(query: String) {
-        _searchQuery.value = query
-    }
-
     fun setFilter(filter: LibraryFilter) {
         _selectedFilter.value = filter
-    }
-
-    fun setSelectedTag(tag: String?) {
-        _selectedTag.value = if (_selectedTag.value == tag) null else tag
     }
 
     fun openSettingsSheet() {

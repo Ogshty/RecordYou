@@ -27,7 +27,6 @@ internal data class LlmTranscriptPayload(
     val title: String = "",
     val summary: String = "",
     val actionItems: List<String> = emptyList(),
-    val tags: List<String> = emptyList(),
     val segments: List<LlmSegmentPayload> = emptyList()
 )
 
@@ -82,7 +81,6 @@ object AiTranscriptionParser {
             summary = AiSummary(
                 summary = payload.summary.trim(),
                 actionItems = payload.actionItems.map { it.trim() }.filter { it.isNotEmpty() },
-                tags = payload.tags.map { it.trim() }.filter { it.isNotEmpty() },
                 providerUsed = providerLabel
             )
         )
@@ -145,7 +143,6 @@ $fillerRule
   "title": "Короткий осмысленный заголовок записи (3-6 слов)",
   "summary": "Краткое резюме сути записи (2-4 предложения)",
   "actionItems": ["Конкретная задача или договорённость 1", "Задача 2"],
-  "tags": ["тег1", "тег2"],
   "segments": [
     {
       "speaker": "Спикер 1",

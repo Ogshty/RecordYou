@@ -34,7 +34,6 @@ data class AiSummary(
     val summary: String,
     val actionItems: List<String> = emptyList(),
     val completedActionIndices: Set<Int> = emptySet(),
-    val tags: List<String> = emptyList(),
     val providerUsed: String = ""
 )
 

@@ -66,7 +66,6 @@ class AiTranscriptionParserTest {
                   "title": "Заметка",
                   "summary": "Кратко о главном.",
                   "actionItems": ["Сделать тест"],
-                  "tags": ["идея"],
                   "segments": [
                     {
                       "speaker": "Спикер 1",
@@ -109,7 +108,6 @@ class AiTranscriptionParserTest {
                   "title": "Субтитры",
                   "summary": "Тест SRT.",
                   "actionItems": [],
-                  "tags": [],
                   "segments": [
                     {
                       "speaker": "Анна",
